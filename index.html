@@ -7,6 +7,8 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.3.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.3.0/firebase-auth-compat.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -194,10 +196,22 @@
         <button id="auth-tab-signup" type="button" class="py-2 rounded-lg text-xs font-medium text-gray-400 hover:text-white transition">Sign Up</button>
       </div>
 
+      <!-- Firebase / Auth Mode Status Badge -->
+      <div id="auth-provider-badge" class="px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-200 flex items-center justify-center gap-1.5">
+        <i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i>
+        <span id="auth-provider-text">Checking Firebase config…</span>
+      </div>
+
       <!-- Error Banner -->
       <div id="auth-error" class="hidden px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/35 text-xs text-red-200 flex items-center gap-2">
         <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
         <span id="auth-error-text"></span>
+      </div>
+
+      <!-- Success Banner -->
+      <div id="auth-success" class="hidden px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs text-emerald-200 flex items-center gap-2">
+        <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0"></i>
+        <span id="auth-success-text"></span>
       </div>
 
       <!-- Sign In Form -->
@@ -208,7 +222,10 @@
             class="w-full px-3.5 py-2.5 rounded-xl bg-meet-bg border border-meet-border text-sm text-white focus:outline-none focus:border-meet-blue transition" />
         </div>
         <div>
-          <label for="signin-password" class="block text-xs font-medium text-gray-300 mb-1">Password</label>
+          <div class="flex items-center justify-between mb-1">
+            <label for="signin-password" class="block text-xs font-medium text-gray-300">Password</label>
+            <button id="open-forgot-btn" type="button" class="text-[11px] text-meet-blue hover:underline">Forgot password?</button>
+          </div>
           <input id="signin-password" type="password" required placeholder="Enter your password"
             class="w-full px-3.5 py-2.5 rounded-xl bg-meet-bg border border-meet-border text-sm text-white focus:outline-none focus:border-meet-blue transition" />
         </div>
@@ -239,8 +256,50 @@
         </button>
       </form>
 
+      <!-- Forgot / Reset Password Form -->
+      <form id="forgot-form" class="hidden space-y-3.5">
+        <div class="text-xs text-gray-300 leading-relaxed">
+          Enter your account email and we'll send you a <strong class="text-white">password reset link</strong> via Firebase Authentication.
+        </div>
+        <div>
+          <label for="forgot-email" class="block text-xs font-medium text-gray-300 mb-1">Account email</label>
+          <input id="forgot-email" type="email" required placeholder="you@company.com"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-meet-bg border border-meet-border text-sm text-white focus:outline-none focus:border-meet-blue transition" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-full bg-meet-blueDark hover:bg-blue-600 text-white text-sm font-semibold transition flex items-center justify-center gap-2">
+          <i data-lucide="mail" class="w-4 h-4"></i> Send Reset Link
+        </button>
+        <button id="forgot-back-btn" type="button" class="w-full py-2 rounded-full bg-meet-card hover:bg-meet-hover text-xs text-gray-200 font-medium transition">
+          Back to Sign In
+        </button>
+      </form>
+
+      <!-- Email Verification Pending Panel -->
+      <div id="verify-email-panel" class="hidden space-y-4 text-center py-2">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-500/15 border border-blue-500/30 text-meet-blue flex items-center justify-center">
+          <i data-lucide="mail-check" class="w-7 h-7"></i>
+        </div>
+        <div class="space-y-1">
+          <h3 class="text-base font-bold text-white">Verify your email</h3>
+          <p class="text-xs text-gray-400 leading-relaxed">
+            We sent a verification link to <strong id="verify-email-address" class="text-white">you@example.com</strong>. Click the link in your inbox, then tap the button below.
+          </p>
+        </div>
+        <div class="space-y-2">
+          <button id="verify-check-btn" type="button" class="w-full py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition flex items-center justify-center gap-2">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i> I've Verified — Continue
+          </button>
+          <button id="verify-resend-btn" type="button" class="w-full py-2 rounded-full bg-meet-card hover:bg-meet-hover border border-meet-border text-xs text-gray-200 font-medium transition">
+            Resend verification email
+          </button>
+          <button id="verify-signout-btn" type="button" class="w-full py-1.5 text-xs text-gray-400 hover:text-white transition">
+            Use a different account
+          </button>
+        </div>
+      </div>
+
       <div class="pt-3 border-t border-meet-border/60 space-y-2 text-[11px] text-gray-400 text-center">
-        <p>Accounts are hashed with SHA-256 locally in your browser. Inside meetings, Team Leaders also protect rooms with a <strong class="text-gray-200">Room Passcode</strong>, <strong class="text-gray-200">Lock Room</strong>, <strong class="text-gray-200">Admit/Deny</strong>, and <strong class="text-gray-200">Remove</strong> controls.</p>
+        <p>Powered by <strong class="text-gray-200">Firebase Auth</strong> (paste your free config inside <code class="text-meet-blue">FIREBASE_CONFIG</code>). Rooms also include <strong class="text-gray-200">Passcode</strong>, <strong class="text-gray-200">Lock Room</strong>, <strong class="text-gray-200">Admit/Deny</strong>, and <strong class="text-gray-200">Remove</strong> controls.</p>
       </div>
     </div>
   </div>
@@ -890,8 +949,43 @@
 
   <!-- ==================== APP SCRIPT ==================== -->
   <script>
+    // =========================================================================
+    //  FIREBASE AUTHENTICATION CONFIG (Free Spark Plan — 50,000 MAU free)
+    //  1. Go to https://console.firebase.google.com/ and create a free project
+    //  2. Enable Authentication -> Sign-in method -> Email/Password
+    //  3. Project Settings -> Your apps -> Add Web App -> paste values below
+    //  4. Authentication -> Settings -> Authorized domains -> add your .vercel.app domain
+    // =========================================================================
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCQQD4m9pgk72kUCnLTpxPctu4lBMCeceE",
+      authDomain: "devmeet-a2c29.firebaseapp.com",
+      projectId: "devmeet-a2c29",
+      storageBucket: "devmeet-a2c29.firebasestorage.app",
+      messagingSenderId: "178064761119",
+      appId: "1:178064761119:web:aece5e0a000dab5407902a",
+      measurementId: "G-RQK92826YC"
+    };
+
     (() => {
-      const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB safe limit for PeerJS P2P data channels
+      const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+      // Initialize Firebase Auth if real project keys are configured
+      const hasFirebaseKeys =
+        FIREBASE_CONFIG &&
+        typeof FIREBASE_CONFIG.apiKey === 'string' &&
+        FIREBASE_CONFIG.apiKey.length > 10 &&
+        !FIREBASE_CONFIG.apiKey.includes('PASTE_YOUR_');
+
+      let fbAuth = null;
+      if (hasFirebaseKeys && typeof firebase !== 'undefined') {
+        try {
+          if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+          fbAuth = firebase.auth();
+        } catch (err) {
+          console.warn('Firebase init failed:', err);
+          fbAuth = null;
+        }
+      } // 5 MB safe limit for PeerJS P2P data channels
 
       const CODE_PRESETS = {
         asyncCache: {
@@ -1050,24 +1144,72 @@ LIMIT 25;`
       }
 
       function showAuthError(msg) {
+        $('auth-success').classList.add('hidden');
         $('auth-error-text').textContent = msg;
         $('auth-error').classList.remove('hidden');
       }
+      function showAuthSuccess(msg) {
+        $('auth-error').classList.add('hidden');
+        $('auth-success-text').textContent = msg;
+        $('auth-success').classList.remove('hidden');
+      }
       function clearAuthError() {
         $('auth-error').classList.add('hidden');
+        $('auth-success').classList.add('hidden');
+      }
+
+      function updateAuthProviderBadge() {
+        const badge = $('auth-provider-badge');
+        const text = $('auth-provider-text');
+        if (!badge || !text) return;
+        if (fbAuth) {
+          badge.className = 'px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-300 flex items-center justify-center gap-1.5';
+          text.textContent = 'Firebase Auth live — real verification & reset emails enabled';
+        } else {
+          badge.className = 'px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-200 flex items-center justify-center gap-1.5';
+          text.textContent = 'Local preview auth — paste FIREBASE_CONFIG for real emails';
+        }
+      }
+
+      function showVerifyPanel(email) {
+        clearAuthError();
+        $('signin-form').classList.add('hidden');
+        $('signup-form').classList.add('hidden');
+        $('forgot-form').classList.add('hidden');
+        $('verify-email-address').textContent = email || '';
+        $('verify-email-panel').classList.remove('hidden');
+        $('auth-view').classList.remove('hidden');
+        $('lobby-view').classList.add('hidden');
+        $('meeting-view').classList.add('hidden');
+        refreshIcons();
       }
 
       function switchAuthTab(tab) {
         clearAuthError();
+        $('verify-email-panel').classList.add('hidden');
         const isIn = tab === 'signin';
+        const isUp = tab === 'signup';
+        const isForgot = tab === 'forgot';
         $('auth-tab-signin').className = isIn
           ? 'py-2 rounded-lg text-xs font-semibold bg-meet-blueDark text-white transition'
           : 'py-2 rounded-lg text-xs font-medium text-gray-400 hover:text-white transition';
-        $('auth-tab-signup').className = !isIn
+        $('auth-tab-signup').className = isUp
           ? 'py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white transition'
           : 'py-2 rounded-lg text-xs font-medium text-gray-400 hover:text-white transition';
         $('signin-form').classList.toggle('hidden', !isIn);
-        $('signup-form').classList.toggle('hidden', isIn);
+        $('signup-form').classList.toggle('hidden', !isUp);
+        $('forgot-form').classList.toggle('hidden', !isForgot);
+        refreshIcons();
+      }
+
+      function friendlyFirebaseError(err) {
+        const code = err?.code || '';
+        if (code === 'auth/email-already-in-use') return 'An account with this email already exists. Try Sign In.';
+        if (code === 'auth/invalid-email') return 'Please enter a valid email address.';
+        if (code === 'auth/weak-password') return 'Password must be at least 6 characters.';
+        if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') return 'Incorrect email or password.';
+        if (code === 'auth/too-many-requests') return 'Too many attempts. Please wait a minute and try again.';
+        return err?.message || 'Authentication failed. Please try again.';
       }
 
       function enterLobbyAsUser(user) {
@@ -2531,6 +2673,11 @@ LIMIT 25;`
       // Auth events
       $('auth-tab-signin').addEventListener('click', () => switchAuthTab('signin'));
       $('auth-tab-signup').addEventListener('click', () => switchAuthTab('signup'));
+      $('open-forgot-btn').addEventListener('click', () => {
+        $('forgot-email').value = $('signin-email').value.trim();
+        switchAuthTab('forgot');
+      });
+      $('forgot-back-btn').addEventListener('click', () => switchAuthTab('signin'));
 
       $('signup-form').addEventListener('submit', async (e) => {
         e.preventDefault(); clearAuthError();
@@ -2538,6 +2685,21 @@ LIMIT 25;`
         const email = $('signup-email').value.trim().toLowerCase();
         const password = $('signup-password').value;
         if (password.length < 6) return showAuthError('Password must be at least 6 characters.');
+
+        if (fbAuth) {
+          try {
+            const cred = await fbAuth.createUserWithEmailAndPassword(email, password);
+            await cred.user.updateProfile({ displayName: name });
+            await cred.user.sendEmailVerification();
+            showVerifyPanel(email);
+            showAuthSuccess('Verification email sent! Check your inbox (and spam folder).');
+          } catch (err) {
+            showAuthError(friendlyFirebaseError(err));
+          }
+          return;
+        }
+
+        // Local preview fallback before Firebase keys are pasted
         const accs = loadAccounts();
         if (accs[email]) return showAuthError('An account with this email already exists. Please Sign In.');
         const salt = Math.random().toString(36).slice(2, 10);
@@ -2546,7 +2708,7 @@ LIMIT 25;`
         saveAccounts(accs);
         const user = { name, email };
         saveSession(user);
-        showToast('Account created! Welcome to DevMeet.');
+        showToast('Account created (local preview mode)');
         enterLobbyAsUser(user);
       });
 
@@ -2554,6 +2716,25 @@ LIMIT 25;`
         e.preventDefault(); clearAuthError();
         const email = $('signin-email').value.trim().toLowerCase();
         const password = $('signin-password').value;
+
+        if (fbAuth) {
+          try {
+            const cred = await fbAuth.signInWithEmailAndPassword(email, password);
+            if (!cred.user.emailVerified) {
+              showVerifyPanel(cred.user.email);
+              showAuthError('Please verify your email before joining meetings.');
+              return;
+            }
+            const user = { name: cred.user.displayName || email.split('@')[0], email: cred.user.email };
+            showToast(`Welcome back, ${user.name}!`);
+            enterLobbyAsUser(user);
+          } catch (err) {
+            showAuthError(friendlyFirebaseError(err));
+          }
+          return;
+        }
+
+        // Local preview fallback
         const accs = loadAccounts();
         const rec = accs[email];
         if (!rec) return showAuthError('No account found for this email. Switch to Sign Up.');
@@ -2565,11 +2746,60 @@ LIMIT 25;`
         enterLobbyAsUser(user);
       });
 
-      $('signout-btn').addEventListener('click', () => {
+      $('forgot-form').addEventListener('submit', async (e) => {
+        e.preventDefault(); clearAuthError();
+        const email = $('forgot-email').value.trim().toLowerCase();
+        if (!email) return showAuthError('Enter your email address.');
+        if (fbAuth) {
+          try {
+            await fbAuth.sendPasswordResetEmail(email);
+            showAuthSuccess(`Password reset link sent to ${email}. Check your inbox!`);
+          } catch (err) {
+            showAuthError(friendlyFirebaseError(err));
+          }
+        } else {
+          showAuthError('Paste your free FIREBASE_CONFIG keys inside index.html to send real password reset emails.');
+        }
+      });
+
+      $('verify-check-btn').addEventListener('click', async () => {
+        if (!fbAuth || !fbAuth.currentUser) return switchAuthTab('signin');
+        try {
+          await fbAuth.currentUser.reload();
+          if (fbAuth.currentUser.emailVerified) {
+            const u = fbAuth.currentUser;
+            showToast('Email verified! Welcome to DevMeet.');
+            enterLobbyAsUser({ name: u.displayName || u.email.split('@')[0], email: u.email });
+          } else {
+            showAuthError('Not verified yet. Click the link in your email, then try again.');
+          }
+        } catch (err) {
+          showAuthError(friendlyFirebaseError(err));
+        }
+      });
+
+      $('verify-resend-btn').addEventListener('click', async () => {
+        if (!fbAuth || !fbAuth.currentUser) return;
+        try {
+          await fbAuth.currentUser.sendEmailVerification();
+          showAuthSuccess('Verification email re-sent! Check your inbox and spam folder.');
+        } catch (err) {
+          showAuthError(friendlyFirebaseError(err));
+        }
+      });
+
+      $('verify-signout-btn').addEventListener('click', async () => {
+        if (fbAuth) { try { await fbAuth.signOut(); } catch (e) {} }
+        switchAuthTab('signin');
+      });
+
+      $('signout-btn').addEventListener('click', async () => {
+        if (fbAuth) { try { await fbAuth.signOut(); } catch (e) {} }
         saveSession(null);
         state.currentUser = null;
         $('lobby-view').classList.add('hidden');
         $('auth-view').classList.remove('hidden');
+        switchAuthTab('signin');
         showToast('Signed out');
       });
 
@@ -2769,9 +2999,22 @@ LIMIT 25;`
       // ---------- Init ----------
       initWhiteboardUI();
       loadCodePreset('asyncCache', false);
-      const savedSession = loadSession();
-      if (savedSession && savedSession.email) enterLobbyAsUser(savedSession);
-      else refreshIcons();
+      updateAuthProviderBadge();
+      if (fbAuth) {
+        fbAuth.onAuthStateChanged((fbUser) => {
+          if (fbUser && fbUser.emailVerified) {
+            enterLobbyAsUser({ name: fbUser.displayName || fbUser.email.split('@')[0], email: fbUser.email });
+          } else if (fbUser && !fbUser.emailVerified) {
+            showVerifyPanel(fbUser.email);
+          } else {
+            refreshIcons();
+          }
+        });
+      } else {
+        const savedSession = loadSession();
+        if (savedSession && savedSession.email) enterLobbyAsUser(savedSession);
+        else refreshIcons();
+      }
     })();
   </script>
 </body>
