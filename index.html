@@ -1045,6 +1045,19 @@
       measurementId: "G-RQK92826YC"
     };
 
+    // =========================================================================
+    //  OPTIONAL FREE TURN RELAY CONFIG (Metered Open Relay — free tier)
+    //  Needed only if calls fail with "Peer error: webrtc" on strict Wi-Fi
+    //  or mobile hotspots.
+    //  1. Sign up free at https://www.metered.ca/tools/openrelay/
+    //  2. Paste your API endpoint into credentialsUrl below (OR paste your
+    //     iceServers array directly into staticIceServers).
+    // =========================================================================
+    const TURN_CONFIG = {
+      credentialsUrl: "https://dev-meet.metered.live/api/v1/turn/credentials?apiKey=082c790d5c0689745f0a0868767bbaa169f0",
+      staticIceServers: [], // Optional array of { urls, username, credential }
+    };
+
     (() => {
       const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
@@ -1550,13 +1563,45 @@ LIMIT 25;`
         state.isHost = false;
       }
 
-      function getPeerConfig() {
+      let cachedIceServers = null;
+      async function loadIceServers() {
+        if (cachedIceServers) return cachedIceServers;
+        const defaults = [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun.relay.metered.ca:80' },
+        ];
+        if (Array.isArray(TURN_CONFIG?.staticIceServers) && TURN_CONFIG.staticIceServers.length) {
+          cachedIceServers = [...defaults, ...TURN_CONFIG.staticIceServers];
+          return cachedIceServers;
+        }
+        const url = (TURN_CONFIG?.credentialsUrl || '').trim();
+        if (url && url.startsWith('https://')) {
+          try {
+            const res = await fetch(url);
+            if (res.ok) {
+              const turnServers = await res.json();
+              if (Array.isArray(turnServers) && turnServers.length) {
+                cachedIceServers = [...defaults, ...turnServers];
+                return cachedIceServers;
+              }
+            }
+          } catch (err) {
+            console.warn('TURN credentials fetch failed, using STUN only:', err);
+          }
+        }
+        cachedIceServers = defaults;
+        return cachedIceServers;
+      }
+
+      function getPeerConfig(iceServers) {
         return {
           debug: 1,
           config: {
-            iceServers: [
+            iceServers: iceServers || [
               { urls: 'stun:stun.l.google.com:19302' },
               { urls: 'stun:stun1.l.google.com:19302' },
+              { urls: 'stun:stun.relay.metered.ca:80' },
             ]
           }
         };
@@ -1887,7 +1932,7 @@ LIMIT 25;`
         state.dbCodeSaveTimer = setTimeout(saveCodeToFirestore, 3000);
       }
 
-      function startPeerSession(roomCode) {
+      async function startPeerSession(roomCode) {
         if (typeof Peer === 'undefined') {
           setNetStatus('PeerJS unavailable', 'red');
           showToast('Could not load PeerJS signaling library', 'error');
@@ -1898,7 +1943,8 @@ LIMIT 25;`
         state.hostPeerId = hostId;
         setNetStatus('Connecting…', 'amber');
 
-        const hostAttempt = new Peer(hostId, getPeerConfig());
+        const iceServers = await loadIceServers();
+        const hostAttempt = new Peer(hostId, getPeerConfig(iceServers));
         hostAttempt.on('open', (id) => {
           state.peer = hostAttempt;
           state.myPeerId = id;
@@ -1913,16 +1959,19 @@ LIMIT 25;`
         hostAttempt.on('error', (err) => {
           if (err.type === 'unavailable-id') {
             try { hostAttempt.destroy(); } catch (e) {}
-            joinAsGuest(hostId);
+            joinAsGuest(hostId, iceServers);
           } else {
-            setNetStatus(`Error: ${err.type}`, 'red');
-            showToast(`Connection error (${err.type})`, 'warn');
+            const friendly = err.type === 'webrtc'
+              ? 'Direct call blocked — disable Brave Shields or add a free TURN key'
+              : `Connection error (${err.type})`;
+            setNetStatus(err.type === 'webrtc' ? 'Network blocked (TURN needed)' : `Error: ${err.type}`, 'red');
+            showToast(friendly, 'warn');
           }
         });
       }
 
-      function joinAsGuest(hostId) {
-        const guestPeer = new Peer(undefined, getPeerConfig());
+      function joinAsGuest(hostId, iceServers) {
+        const guestPeer = new Peer(undefined, getPeerConfig(iceServers));
         state.peer = guestPeer;
         state.isHost = false;
         updateHostControlsUI();
@@ -1934,8 +1983,13 @@ LIMIT 25;`
           connectToPeer(hostId, true);
         });
         guestPeer.on('error', (err) => {
-          setNetStatus(`Peer error: ${err.type}`, 'red');
-          if (err.type === 'peer-unavailable') showToast('Host unavailable — try rejoining', 'warn');
+          if (err.type === 'webrtc') {
+            setNetStatus('Network blocked (TURN needed)', 'red');
+            showToast('Direct call blocked — turn off Brave Shields, try Chrome, or add a free TURN key in TURN_CONFIG', 'warn');
+          } else {
+            setNetStatus(`Peer error: ${err.type}`, 'red');
+            if (err.type === 'peer-unavailable') showToast('Host unavailable — try a unique room code', 'warn');
+          }
         });
       }
 
@@ -3621,6 +3675,23 @@ LIMIT 25;`
       initWhiteboardUI();
       loadCodePreset('asyncCache', false);
       updateAuthProviderBadge();
+      // Generate a unique room code when opening fresh (prevents colliding on default room)
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const urlRoom = params.get('room');
+        if (urlRoom) {
+          const clean = sanitizeRoomCode(urlRoom);
+          state.roomCode = clean;
+          $('room-code-input').value = clean;
+        } else if ($('room-code-input') && $('room-code-input').value === 'dev-sync-482') {
+          const bytes = new Uint8Array(6);
+          (window.crypto || window.msCrypto).getRandomValues(bytes);
+          const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+          const uniqueCode = `${hex.slice(0,4)}-${hex.slice(4,8)}-${hex.slice(8,12)}`;
+          state.roomCode = uniqueCode;
+          $('room-code-input').value = uniqueCode;
+        }
+      } catch (e) {}
       if (fbAuth) {
         fbAuth.onAuthStateChanged((fbUser) => {
           if (fbUser && fbUser.emailVerified) {
