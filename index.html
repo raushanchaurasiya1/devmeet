@@ -822,26 +822,26 @@
       </aside>
     </div>
 
-    <!-- BOTTOM CONTROL BAR -->
-    <footer class="h-[72px] px-3 sm:px-5 bg-meet-bg border-t border-meet-border/40 flex items-center justify-between gap-2 shrink-0 z-30">
+    <!-- BOTTOM CONTROL BAR (Spacious on mobile via More menu, full bar on desktop) -->
+    <footer class="h-[72px] px-3 sm:px-5 bg-meet-bg border-t border-meet-border/40 flex items-center justify-between gap-2 shrink-0 z-30 relative">
       <div class="hidden lg:flex items-center gap-2 text-xs text-gray-300 min-w-[140px]">
         <span id="bottom-clock" class="font-medium text-white">--:--</span>
         <span class="text-gray-600">|</span>
         <span id="bottom-room-code" class="font-mono text-gray-400 truncate">dev-sync-482</span>
       </div>
 
-      <div class="flex items-center justify-center gap-1 sm:gap-2 flex-1">
-        <button id="ctrl-mic-btn" class="ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-card hover:bg-meet-hover text-white" title="Mute / Unmute (M)">
+      <div class="flex items-center justify-center gap-2.5 sm:gap-2 flex-1">
+        <button id="ctrl-mic-btn" class="ctrl-btn w-12 h-12 sm:w-11 sm:h-11 bg-meet-card hover:bg-meet-hover text-white" title="Mute / Unmute (M)">
           <i data-lucide="mic" class="w-5 h-5"></i>
         </button>
-        <button id="ctrl-cam-btn" class="ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-card hover:bg-meet-hover text-white" title="Turn camera on/off (V)">
+        <button id="ctrl-cam-btn" class="ctrl-btn w-12 h-12 sm:w-11 sm:h-11 bg-meet-card hover:bg-meet-hover text-white" title="Turn camera on/off (V)">
           <i data-lucide="video" class="w-5 h-5"></i>
         </button>
         <button id="ctrl-cc-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white hidden sm:inline-flex" title="Turn on captions">
           <i data-lucide="captions" class="w-5 h-5"></i>
         </button>
-        <div class="relative">
-          <button id="ctrl-react-btn" class="ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-card hover:bg-meet-hover text-white" title="Send a reaction">
+        <div class="relative hidden sm:block">
+          <button id="ctrl-react-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white" title="Send a reaction">
             <i data-lucide="smile" class="w-5 h-5"></i>
           </button>
           <div id="reactions-popup" class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 bg-meet-surface border border-meet-border rounded-full px-2.5 py-1.5 flex items-center gap-1 shadow-2xl z-50">
@@ -853,45 +853,104 @@
             <button data-emoji="💡" class="emoji-btn w-9 h-9 rounded-full hover:bg-meet-hover text-lg flex items-center justify-center transition">💡</button>
           </div>
         </div>
-        <button id="ctrl-share-btn" class="ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-card hover:bg-meet-hover text-white" title="Present screen">
+        <button id="ctrl-share-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white hidden sm:inline-flex" title="Present screen">
           <i data-lucide="monitor-up" class="w-5 h-5"></i>
         </button>
-        <button id="ctrl-hand-btn" class="ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-card hover:bg-meet-hover text-white" title="Raise hand (H)">
+        <button id="ctrl-hand-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white hidden sm:inline-flex" title="Raise hand (H)">
           <i data-lucide="hand" class="w-5 h-5"></i>
         </button>
-        <button id="ctrl-wb-btn" class="ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-card hover:bg-meet-hover text-white" title="Open Whiteboard (W)">
+        <button id="ctrl-wb-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white hidden sm:inline-flex" title="Open Whiteboard (W)">
           <i data-lucide="pen-tool" class="w-5 h-5"></i>
         </button>
-        <button id="ctrl-code-btn" class="ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-card hover:bg-meet-hover text-white" title="Open Code Share (C)">
+        <button id="ctrl-code-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white hidden sm:inline-flex" title="Open Code Share (C)">
           <i data-lucide="code-2" class="w-5 h-5"></i>
         </button>
-        <button id="ctrl-leave-btn" class="ctrl-btn h-10 sm:h-11 px-3.5 sm:px-5 bg-meet-red hover:bg-red-600 text-white font-medium gap-2 ml-0.5" title="Leave call">
+        <!-- Mobile Chat Shortcut -->
+        <button id="mobile-chat-btn" class="ctrl-btn w-12 h-12 bg-meet-card hover:bg-meet-hover text-white sm:hidden relative" title="Chat">
+          <i data-lucide="message-square" class="w-5 h-5"></i>
+          <span id="mobile-badge-chat" class="hidden absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-meet-blue"></span>
+        </button>
+        <!-- Mobile More Menu Trigger -->
+        <button id="mobile-more-btn" class="ctrl-btn w-12 h-12 bg-meet-card hover:bg-meet-hover text-white sm:hidden relative" title="More options">
+          <i data-lucide="more-vertical" class="w-5 h-5"></i>
+        </button>
+        <button id="ctrl-leave-btn" class="ctrl-btn h-12 sm:h-11 px-5 bg-meet-red hover:bg-red-600 text-white font-medium gap-2 ml-0.5" title="Leave call">
           <i data-lucide="phone-off" class="w-5 h-5"></i>
         </button>
       </div>
 
-      <div class="flex items-center justify-end gap-0.5 sm:gap-1 min-w-[160px] sm:min-w-[220px]">
-        <button data-drawer="info" class="drawer-btn ctrl-btn w-9 h-9 sm:w-10 sm:h-10 text-gray-300 hover:bg-meet-card" title="Meeting details">
+      <div class="hidden sm:flex items-center justify-end gap-1 min-w-[210px]">
+        <button data-drawer="info" class="drawer-btn ctrl-btn w-10 h-10 text-gray-300 hover:bg-meet-card" title="Meeting details">
           <i data-lucide="info" class="w-5 h-5"></i>
         </button>
-        <button data-drawer="people" class="drawer-btn ctrl-btn w-9 h-9 sm:w-10 sm:h-10 text-gray-300 hover:bg-meet-card relative" title="Show everyone">
+        <button data-drawer="people" class="drawer-btn ctrl-btn w-10 h-10 text-gray-300 hover:bg-meet-card relative" title="Show everyone">
           <i data-lucide="users" class="w-5 h-5"></i>
           <span id="badge-people" class="absolute -top-0.5 -right-0.5 text-[10px] font-bold bg-meet-card border border-meet-border text-white rounded-full px-1 min-w-[16px] text-center">1</span>
         </button>
-        <button data-drawer="chat" class="drawer-btn ctrl-btn w-9 h-9 sm:w-10 sm:h-10 text-gray-300 hover:bg-meet-card relative" title="Chat with everyone">
+        <button data-drawer="chat" class="drawer-btn ctrl-btn w-10 h-10 text-gray-300 hover:bg-meet-card relative" title="Chat with everyone">
           <i data-lucide="message-square" class="w-5 h-5"></i>
           <span id="badge-chat" class="hidden absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-meet-blue"></span>
         </button>
-        <button data-drawer="files" class="drawer-btn ctrl-btn w-9 h-9 sm:w-10 sm:h-10 text-gray-300 hover:bg-meet-card relative" title="Shared Files">
+        <button data-drawer="files" class="drawer-btn ctrl-btn w-10 h-10 text-gray-300 hover:bg-meet-card relative" title="Shared Files">
           <i data-lucide="paperclip" class="w-5 h-5"></i>
           <span id="badge-files" class="hidden absolute -top-0.5 -right-0.5 text-[10px] font-bold bg-blue-500 text-white rounded-full px-1 min-w-[16px] text-center">0</span>
         </button>
-        <button data-drawer="issues" class="drawer-btn ctrl-btn w-9 h-9 sm:w-10 sm:h-10 text-gray-300 hover:bg-meet-card relative" title="Problems &amp; Discussions">
+        <button data-drawer="issues" class="drawer-btn ctrl-btn w-10 h-10 text-gray-300 hover:bg-meet-card relative" title="Problems &amp; Discussions">
           <i data-lucide="bug" class="w-5 h-5"></i>
           <span id="badge-issues" class="hidden absolute -top-0.5 -right-0.5 text-[10px] font-bold bg-amber-500 text-black rounded-full px-1 min-w-[16px] text-center">0</span>
         </button>
       </div>
     </footer>
+
+    <!-- MOBILE "MORE" BOTTOM SHEET -->
+    <div id="mobile-more-sheet" class="hidden fixed inset-0 z-[85] sm:hidden">
+      <div id="mobile-more-backdrop" class="absolute inset-0 bg-black/60 backdrop-blur-xs"></div>
+      <div class="absolute bottom-0 left-0 right-0 bg-meet-surface border-t border-meet-border rounded-t-3xl p-4 pb-6 space-y-4 shadow-2xl">
+        <div class="flex items-center justify-between px-1">
+          <span class="text-sm font-semibold text-white">Meeting Controls</span>
+          <button id="close-mobile-more-btn" class="p-1.5 rounded-full hover:bg-meet-card text-gray-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <!-- Quick Emoji Reactions Row -->
+        <div class="flex items-center justify-around bg-meet-bg rounded-2xl py-2 border border-meet-border/60">
+          <button data-emoji="👍" class="emoji-btn w-10 h-10 rounded-full hover:bg-meet-hover text-xl flex items-center justify-center">👍</button>
+          <button data-emoji="❤️" class="emoji-btn w-10 h-10 rounded-full hover:bg-meet-hover text-xl flex items-center justify-center">❤️</button>
+          <button data-emoji="🔥" class="emoji-btn w-10 h-10 rounded-full hover:bg-meet-hover text-xl flex items-center justify-center">🔥</button>
+          <button data-emoji="😂" class="emoji-btn w-10 h-10 rounded-full hover:bg-meet-hover text-xl flex items-center justify-center">😂</button>
+          <button data-emoji="🚀" class="emoji-btn w-10 h-10 rounded-full hover:bg-meet-hover text-xl flex items-center justify-center">🚀</button>
+          <button data-emoji="💡" class="emoji-btn w-10 h-10 rounded-full hover:bg-meet-hover text-xl flex items-center justify-center">💡</button>
+        </div>
+        <!-- Action Grid -->
+        <div class="grid grid-cols-3 gap-2 text-xs">
+          <button data-mob-action="wb" class="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-meet-bg hover:bg-meet-card border border-meet-border/60 text-gray-200">
+            <i data-lucide="pen-tool" class="w-5 h-5 text-meet-blue"></i><span>Whiteboard</span>
+          </button>
+          <button data-mob-action="code" class="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-meet-bg hover:bg-meet-card border border-meet-border/60 text-gray-200">
+            <i data-lucide="code-2" class="w-5 h-5 text-violet-400"></i><span>Code Share</span>
+          </button>
+          <button data-mob-action="hand" class="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-meet-bg hover:bg-meet-card border border-meet-border/60 text-gray-200">
+            <i data-lucide="hand" class="w-5 h-5 text-amber-300"></i><span>Raise Hand</span>
+          </button>
+          <button data-mob-action="people" class="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-meet-bg hover:bg-meet-card border border-meet-border/60 text-gray-200">
+            <i data-lucide="users" class="w-5 h-5 text-emerald-400"></i><span>People</span>
+          </button>
+          <button data-mob-action="files" class="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-meet-bg hover:bg-meet-card border border-meet-border/60 text-gray-200">
+            <i data-lucide="paperclip" class="w-5 h-5 text-sky-400"></i><span>Files</span>
+          </button>
+          <button data-mob-action="issues" class="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-meet-bg hover:bg-meet-card border border-meet-border/60 text-gray-200">
+            <i data-lucide="bug" class="w-5 h-5 text-rose-400"></i><span>Issues</span>
+          </button>
+          <button data-mob-action="cc" class="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-meet-bg hover:bg-meet-card border border-meet-border/60 text-gray-200">
+            <i data-lucide="captions" class="w-5 h-5 text-gray-300"></i><span>Captions</span>
+          </button>
+          <button data-mob-action="info" class="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-meet-bg hover:bg-meet-card border border-meet-border/60 text-gray-200">
+            <i data-lucide="info" class="w-5 h-5 text-gray-300"></i><span>Info / Link</span>
+          </button>
+          <button data-mob-action="copy" class="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-meet-bg hover:bg-meet-card border border-meet-border/60 text-gray-200">
+            <i data-lucide="link" class="w-5 h-5 text-meet-blue"></i><span>Copy Invite</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- ==================== 4. POST-CALL / REMOVED SCREEN ==================== -->
@@ -1118,6 +1177,8 @@ LIMIT 25;`
         remoteStreams: new Map(),
         blockedPeerIds: new Set(),
         blockedEmails: new Set(),
+        joinAttempts: new Map(), // peerId -> count
+        roomPasscodeHash: '',
         waitingQueue: [], // [{ peerId, name, email, initials, conn }]
         // Room data
         participants: [],
@@ -1144,23 +1205,19 @@ LIMIT 25;`
         return 'fb-' + (h >>> 0).toString(16);
       }
 
-      function loadAccounts() {
-        try { return JSON.parse(localStorage.getItem('devmeet_accounts_v1') || '{}'); }
-        catch (e) { return {}; }
+      // Constant-time string comparison for passcode hash verification
+      function safeEqual(a, b) {
+        if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+        let diff = 0;
+        for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+        return diff === 0;
       }
-      function saveAccounts(accs) {
-        try { localStorage.setItem('devmeet_accounts_v1', JSON.stringify(accs)); } catch (e) {}
-      }
-      function saveSession(user) {
-        try {
-          if (user) localStorage.setItem('devmeet_session_v1', JSON.stringify(user));
-          else localStorage.removeItem('devmeet_session_v1');
-        } catch (e) {}
-      }
-      function loadSession() {
-        try { return JSON.parse(localStorage.getItem('devmeet_session_v1') || 'null'); }
-        catch (e) { return null; }
-      }
+
+      // Clean up any legacy local auth keys from older prototypes
+      try {
+        localStorage.removeItem('devmeet_accounts_v1');
+        localStorage.removeItem('devmeet_session_v1');
+      } catch (e) {}
 
       function showAuthError(msg) {
         $('auth-success').classList.add('hidden');
@@ -1185,8 +1242,8 @@ LIMIT 25;`
           badge.className = 'px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-300 flex items-center justify-center gap-1.5';
           text.textContent = 'Firebase Auth live — real verification & reset emails enabled';
         } else {
-          badge.className = 'px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-200 flex items-center justify-center gap-1.5';
-          text.textContent = 'Local preview auth — paste FIREBASE_CONFIG for real emails';
+          badge.className = 'px-3 py-1.5 rounded-xl bg-red-500/10 border border-red-500/25 text-[11px] text-red-200 flex items-center justify-center gap-1.5';
+          text.textContent = 'Firebase Auth unavailable — check network & config';
         }
       }
 
@@ -1302,9 +1359,12 @@ LIMIT 25;`
         setTimeout(() => { div.style.opacity = '0'; div.style.transition = 'opacity 0.25s ease'; setTimeout(() => div.remove(), 260); }, 3000);
       }
       function generateRoomCode() {
-        const chars = 'abcdefghijklmnopqrstuvwxyz';
-        const seg = (n) => Array.from({ length: n }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-        return `${seg(3)}-${seg(4)}-${seg(3)}`;
+        const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
+        const randBytes = new Uint8Array(12);
+        if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(randBytes);
+        else for (let i = 0; i < 12; i++) randBytes[i] = Math.floor(Math.random() * 256);
+        const pick = (offset, n) => Array.from(randBytes.slice(offset, offset + n), b => chars[b % chars.length]).join('');
+        return `${pick(0, 4)}-${pick(4, 4)}-${pick(8, 4)}`;
       }
       function refreshIcons() {
         if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
@@ -1828,8 +1888,16 @@ LIMIT 25;`
         switch (msg.type) {
           case 'join-request': {
             if (!state.isHost) return;
+            // Rate limit join attempts per peer ID
+            const attempts = (state.joinAttempts.get(fromId) || 0) + 1;
+            state.joinAttempts.set(fromId, attempts);
+            if (attempts > 3) {
+              try { rawConn.close(); } catch (e) {}
+              return;
+            }
+            const cleanEmail = String(msg.email || '').trim().toLowerCase().slice(0, 100);
             // Blocklist check
-            if (state.blockedPeerIds.has(fromId) || (msg.email && state.blockedEmails.has(msg.email.toLowerCase()))) {
+            if (state.blockedPeerIds.has(fromId) || (cleanEmail && state.blockedEmails.has(cleanEmail))) {
               rawConn.send({ type: 'join-denied', reason: 'You were removed by the Team Leader and cannot rejoin this meeting.' });
               setTimeout(() => { try { rawConn.close(); } catch (e) {} }, 200);
               return;
@@ -1840,8 +1908,8 @@ LIMIT 25;`
               setTimeout(() => { try { rawConn.close(); } catch (e) {} }, 200);
               return;
             }
-            // Passcode check
-            if (state.roomPasscode && msg.passcode !== state.roomPasscode) {
+            // Constant-time passcode check
+            if (state.roomPasscode && !safeEqual(String(msg.passcode || ''), state.roomPasscode)) {
               rawConn.send({ type: 'join-denied', reason: 'Incorrect room passcode.' });
               setTimeout(() => { try { rawConn.close(); } catch (e) {} }, 200);
               return;
@@ -1955,12 +2023,30 @@ LIMIT 25;`
             renderPeopleList();
             break;
           }
-          case 'chat': addChatMessageLocal(msg.sender, msg.text, msg.time, msg.id, msg.fileRef); break;
+          case 'chat': if (typeof msg.text === 'string' && msg.text.length <= 4000) addChatMessageLocal(String(msg.sender || 'Peer').slice(0, 40), msg.text, String(msg.time || nowTimeShort()).slice(0, 16), String(msg.id || '').slice(0, 64), msg.fileRef); break;
           case 'file-share': {
-            if (msg.file && !state.sharedFiles.find(f => f.id === msg.file.id)) {
-              state.sharedFiles.unshift(msg.file);
+            const f = msg.file;
+            if (!f || typeof f.id !== 'string' || typeof f.name !== 'string' || typeof f.dataUrl !== 'string') break;
+            if (!f.dataUrl.startsWith('data:')) break;
+            if (f.dataUrl.length > 7.5 * 1024 * 1024) break; // Drop oversized payloads (>5 MB binary)
+            if (state.sharedFiles.length >= 40) break;
+            const lowerName = f.name.toLowerCase();
+            if (/\.(exe|bat|cmd|sh|msi|scr|vbs|ps1|jar|com)$/.test(lowerName)) {
+              showToast(`Blocked unsafe file type: ${f.name}`, 'warn');
+              break;
+            }
+            if (!state.sharedFiles.find(x => x.id === f.id)) {
+              state.sharedFiles.unshift({
+                id: f.id.slice(0, 64),
+                name: f.name.slice(0, 120),
+                size: Math.max(0, Number(f.size) || 0),
+                mime: String(f.mime || 'application/octet-stream').slice(0, 80),
+                dataUrl: f.dataUrl,
+                sender: String(f.sender || 'Peer').slice(0, 40),
+                time: String(f.time || nowTimeShort()).slice(0, 16),
+              });
               renderSharedFiles();
-              showToast(`${msg.file.sender} shared "${msg.file.name}"`);
+              showToast(`${String(f.sender || 'Peer').slice(0, 32)} shared "${f.name.slice(0, 40)}"`);
             }
             break;
           }
@@ -1996,6 +2082,10 @@ LIMIT 25;`
       // ---------- FILE SHARING (P2P over PeerJS) ----------
       function handleFilesSelected(fileList) {
         Array.from(fileList).forEach(file => {
+          if (/\.(exe|bat|cmd|sh|msi|scr|vbs|ps1|jar|com)$/i.test(file.name)) {
+            showToast(`Blocked executable file type: "${file.name}"`, 'warn');
+            return;
+          }
           if (file.size > MAX_FILE_BYTES) {
             showToast(`"${file.name}" exceeds 5 MB limit for P2P sharing`, 'warn');
             return;
@@ -2094,11 +2184,11 @@ LIMIT 25;`
         applyBtnState($('ctrl-mic-btn'), state.micOn, 'mic', 'mic-off');
         applyBtnState($('ctrl-cam-btn'), state.camOn, 'video', 'video-off');
 
-        $('ctrl-hand-btn').className = state.handRaised ? 'ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-blue text-meet-bg hover:bg-blue-300' : 'ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-card hover:bg-meet-hover text-white';
-        $('ctrl-share-btn').className = state.sharingScreen ? 'ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-blue text-meet-bg hover:bg-blue-300' : 'ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-card hover:bg-meet-hover text-white';
+        $('ctrl-hand-btn').className = state.handRaised ? 'ctrl-btn w-11 h-11 bg-meet-blue text-meet-bg hover:bg-blue-300 hidden sm:inline-flex' : 'ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white hidden sm:inline-flex';
+        $('ctrl-share-btn').className = state.sharingScreen ? 'ctrl-btn w-11 h-11 bg-meet-blue text-meet-bg hover:bg-blue-300 hidden sm:inline-flex' : 'ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white hidden sm:inline-flex';
         $('ctrl-cc-btn').className = state.ccOn ? 'ctrl-btn w-11 h-11 bg-meet-blue text-meet-bg hover:bg-blue-300 hidden sm:inline-flex' : 'ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white hidden sm:inline-flex';
-        $('ctrl-wb-btn').className = state.stage === 'whiteboard' ? 'ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-blue text-meet-bg hover:bg-blue-300' : 'ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-card hover:bg-meet-hover text-white';
-        $('ctrl-code-btn').className = state.stage === 'code' ? 'ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-blue text-meet-bg hover:bg-blue-300' : 'ctrl-btn w-10 h-10 sm:w-11 sm:h-11 bg-meet-card hover:bg-meet-hover text-white';
+        $('ctrl-wb-btn').className = state.stage === 'whiteboard' ? 'ctrl-btn w-11 h-11 bg-meet-blue text-meet-bg hover:bg-blue-300 hidden sm:inline-flex' : 'ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white hidden sm:inline-flex';
+        $('ctrl-code-btn').className = state.stage === 'code' ? 'ctrl-btn w-11 h-11 bg-meet-blue text-meet-bg hover:bg-blue-300 hidden sm:inline-flex' : 'ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white hidden sm:inline-flex';
 
         if (state.inCall) {
           broadcast({ type: 'presence', micOn: state.micOn, camOn: state.camOn, handRaised: state.handRaised });
@@ -2233,7 +2323,7 @@ LIMIT 25;`
           $('side-drawer').classList.remove('hidden');
           $('drawer-title').textContent = DRAWER_TITLES[name] || '';
           ['people', 'chat', 'files', 'issues', 'info'].forEach(p => $(`panel-${p}`).classList.toggle('hidden', p !== name));
-          if (name === 'chat') { state.unreadChat = false; $('badge-chat').classList.add('hidden'); scrollChatBottom(); }
+          if (name === 'chat') { state.unreadChat = false; $('badge-chat').classList.add('hidden'); $('mobile-badge-chat')?.classList.add('hidden'); scrollChatBottom(); }
           if (name === 'people') renderPeopleList();
           if (name === 'files') renderSharedFiles();
           if (name === 'issues') renderIssuesList();
@@ -2310,7 +2400,7 @@ LIMIT 25;`
       function addChatMessageLocal(sender, text, time = nowTimeShort(), id = 'm-' + Date.now(), fileRef = null) {
         state.messages.push({ id, sender, time, text, fileRef });
         renderChatMessages();
-        if (state.activeDrawer !== 'chat') { state.unreadChat = true; $('badge-chat').classList.remove('hidden'); }
+        if (state.activeDrawer !== 'chat') { state.unreadChat = true; $('badge-chat').classList.remove('hidden'); $('mobile-badge-chat')?.classList.remove('hidden'); }
       }
       function sendChatMessage(text) {
         const msg = { id: 'm-' + Date.now(), sender: state.displayName, time: nowTimeShort(), text };
@@ -2574,24 +2664,70 @@ LIMIT 25;`
         `).join('') : `<div class="text-center text-gray-500 py-4">Click a line # to add a review comment.</div>`;
         updateLineNumbers();
       }
+      let activeRunnerIframe = null;
+      let activeRunnerTimer = null;
+
       function runJsCode() {
         const lang = $('code-lang-select').value, out = $('code-console-output');
         if (lang !== 'javascript' && lang !== 'typescript') {
           out.innerHTML = `<div class="text-amber-300">Live execution supports JavaScript.</div>`; return;
         }
+        if (activeRunnerIframe) { activeRunnerIframe.remove(); activeRunnerIframe = null; }
+        if (activeRunnerTimer) { clearTimeout(activeRunnerTimer); activeRunnerTimer = null; }
+
         const logs = [];
-        const sc = {
-          log: (...a) => logs.push({ t: 'log', x: a.map(v => typeof v === 'object' ? JSON.stringify(v) : String(v)).join(' ') }),
-          warn: (...a) => logs.push({ t: 'warn', x: a.map(String).join(' ') }),
-          error: (...a) => logs.push({ t: 'error', x: a.map(String).join(' ') }),
-        };
         const paint = () => {
           out.innerHTML = logs.length
             ? logs.map(l => `<div class="${l.t === 'error' ? 'text-red-400' : l.t === 'warn' ? 'text-amber-300' : 'text-emerald-200'} whitespace-pre-wrap">&gt; ${escapeHtml(l.x)}</div>`).join('')
-            : '<div class="text-gray-500">Executed (no console output).</div>';
+            : '<div class="text-gray-500">Running in isolated sandbox…</div>';
         };
-        try { new Function('console', $('code-textarea').value)(sc); paint(); setTimeout(paint, 120); setTimeout(paint, 350); }
-        catch (err) { logs.push({ t: 'error', x: err.message }); paint(); }
+        paint();
+
+        const runId = 'run-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+        const onMsg = (ev) => {
+          if (!ev.data || ev.data.runId !== runId) return;
+          if (ev.data.type === 'log') {
+            if (logs.length < 100) logs.push({ t: ev.data.level || 'log', x: String(ev.data.text).slice(0, 2000) });
+            paint();
+          } else if (ev.data.type === 'done') {
+            if (!logs.length) out.innerHTML = '<div class="text-gray-500">Executed (no console output).</div>';
+          }
+        };
+        window.addEventListener('message', onMsg);
+
+        // Encode user code safely inside an isolated srcdoc iframe with NO allow-same-origin
+        const safeUserCode = JSON.stringify($('code-textarea').value);
+        const runnerHtml = `<!DOCTYPE html><html><body><script>
+          const runId = ${JSON.stringify(runId)};
+          const emit = (level, args) => {
+            const text = args.map(v => { try { return typeof v === 'object' ? JSON.stringify(v) : String(v); } catch(e) { return String(v); } }).join(' ');
+            parent.postMessage({ runId, type: 'log', level, text }, '*');
+          };
+          const console = { log: (...a) => emit('log', a), warn: (...a) => emit('warn', a), error: (...a) => emit('error', a) };
+          try {
+            const fn = new Function('console', ${safeUserCode});
+            fn(console);
+          } catch (err) {
+            emit('error', [err && err.message ? err.message : String(err)]);
+          }
+          setTimeout(() => parent.postMessage({ runId, type: 'done' }, '*'), 450);
+        <\/script></body></html>`;
+
+        const iframe = document.createElement('iframe');
+        iframe.setAttribute('sandbox', 'allow-scripts');
+        iframe.style.display = 'none';
+        iframe.srcdoc = runnerHtml;
+        document.body.appendChild(iframe);
+        activeRunnerIframe = iframe;
+
+        // Kill sandbox after 2 seconds to prevent runaway loops
+        activeRunnerTimer = setTimeout(() => {
+          window.removeEventListener('message', onMsg);
+          if (activeRunnerIframe === iframe) {
+            iframe.remove();
+            activeRunnerIframe = null;
+          }
+        }, 2000);
       }
 
       // ---------- JOIN / LEAVE ----------
@@ -2720,17 +2856,7 @@ LIMIT 25;`
           return;
         }
 
-        // Local preview fallback before Firebase keys are pasted
-        const accs = loadAccounts();
-        if (accs[email]) return showAuthError('An account with this email already exists. Please Sign In.');
-        const salt = Math.random().toString(36).slice(2, 10);
-        const hash = await sha256(salt + ':' + password);
-        accs[email] = { name, email, salt, hash };
-        saveAccounts(accs);
-        const user = { name, email };
-        saveSession(user);
-        showToast('Account created (local preview mode)');
-        enterLobbyAsUser(user);
+        showAuthError('Firebase Auth is required to create an account. Check your connection and try again.');
       });
 
       $('signin-form').addEventListener('submit', async (e) => {
@@ -2755,16 +2881,7 @@ LIMIT 25;`
           return;
         }
 
-        // Local preview fallback
-        const accs = loadAccounts();
-        const rec = accs[email];
-        if (!rec) return showAuthError('No account found for this email. Switch to Sign Up.');
-        const hash = await sha256(rec.salt + ':' + password);
-        if (hash !== rec.hash) return showAuthError('Incorrect password.');
-        const user = { name: rec.name, email: rec.email };
-        saveSession(user);
-        showToast(`Welcome back, ${user.name}!`);
-        enterLobbyAsUser(user);
+        showAuthError('Firebase Auth is required to sign in. Check your connection and try again.');
       });
 
       $('forgot-form').addEventListener('submit', async (e) => {
@@ -2848,7 +2965,6 @@ LIMIT 25;`
 
       $('signout-btn').addEventListener('click', async () => {
         if (fbAuth) { try { await fbAuth.signOut(); } catch (e) {} }
-        saveSession(null);
         state.currentUser = null;
         $('lobby-view').classList.add('hidden');
         $('auth-view').classList.remove('hidden');
@@ -2948,6 +3064,23 @@ LIMIT 25;`
       $('ctrl-wb-btn').addEventListener('click', () => setStage(state.stage === 'whiteboard' ? 'grid' : 'whiteboard'));
       $('ctrl-code-btn').addEventListener('click', () => setStage(state.stage === 'code' ? 'grid' : 'code'));
       $('ctrl-leave-btn').addEventListener('click', () => leaveMeeting());
+
+      // Mobile toolbar & More sheet
+      const closeMobileSheet = () => $('mobile-more-sheet').classList.add('hidden');
+      $('mobile-chat-btn').addEventListener('click', () => toggleDrawer('chat'));
+      $('mobile-more-btn').addEventListener('click', () => { $('mobile-more-sheet').classList.remove('hidden'); refreshIcons(); });
+      $('close-mobile-more-btn').addEventListener('click', closeMobileSheet);
+      $('mobile-more-backdrop').addEventListener('click', closeMobileSheet);
+      document.querySelectorAll('[data-mob-action]').forEach(btn => btn.addEventListener('click', () => {
+        const a = btn.dataset.mobAction;
+        closeMobileSheet();
+        if (a === 'wb') setStage(state.stage === 'whiteboard' ? 'grid' : 'whiteboard');
+        else if (a === 'code') setStage(state.stage === 'code' ? 'grid' : 'code');
+        else if (a === 'hand') { state.handRaised = !state.handRaised; renderMediaUI(); }
+        else if (a === 'cc') toggleCaptions();
+        else if (a === 'copy') copyText(getShareableLink(state.roomCode), 'Invite link copied!');
+        else if (['people', 'files', 'issues', 'info'].includes(a)) toggleDrawer(a);
+      }));
 
       $('ctrl-react-btn').addEventListener('click', (e) => { e.stopPropagation(); $('reactions-popup').classList.toggle('hidden'); });
       document.querySelectorAll('.emoji-btn').forEach(b => b.addEventListener('click', (e) => {
@@ -3064,9 +3197,7 @@ LIMIT 25;`
           }
         });
       } else {
-        const savedSession = loadSession();
-        if (savedSession && savedSession.email) enterLobbyAsUser(savedSession);
-        else refreshIcons();
+        refreshIcons();
       }
     })();
   </script>
