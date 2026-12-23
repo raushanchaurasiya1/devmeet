@@ -298,6 +298,25 @@
         </div>
       </div>
 
+      <!-- Google Sign-In Option -->
+      <div id="google-auth-section" class="space-y-3">
+        <div class="flex items-center gap-3 text-[11px] text-gray-500">
+          <div class="flex-1 h-px bg-meet-border/70"></div>
+          <span>or</span>
+          <div class="flex-1 h-px bg-meet-border/70"></div>
+        </div>
+        <button id="google-signin-btn" type="button"
+          class="w-full py-2.5 px-4 rounded-full bg-white hover:bg-gray-100 text-slate-900 text-sm font-semibold shadow-md transition flex items-center justify-center gap-2.5">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+      </div>
+
       <div class="pt-3 border-t border-meet-border/60 space-y-2 text-[11px] text-gray-400 text-center">
         <p>Powered by <strong class="text-gray-200">Firebase Auth</strong> (paste your free config inside <code class="text-meet-blue">FIREBASE_CONFIG</code>). Rooms also include <strong class="text-gray-200">Passcode</strong>, <strong class="text-gray-200">Lock Room</strong>, <strong class="text-gray-200">Admit/Deny</strong>, and <strong class="text-gray-200">Remove</strong> controls.</p>
       </div>
@@ -1178,6 +1197,7 @@ LIMIT 25;`
         $('forgot-form').classList.add('hidden');
         $('verify-email-address').textContent = email || '';
         $('verify-email-panel').classList.remove('hidden');
+        $('google-auth-section').classList.add('hidden');
         $('auth-view').classList.remove('hidden');
         $('lobby-view').classList.add('hidden');
         $('meeting-view').classList.add('hidden');
@@ -1199,6 +1219,7 @@ LIMIT 25;`
         $('signin-form').classList.toggle('hidden', !isIn);
         $('signup-form').classList.toggle('hidden', !isUp);
         $('forgot-form').classList.toggle('hidden', !isForgot);
+        $('google-auth-section').classList.toggle('hidden', isForgot);
         refreshIcons();
       }
 
@@ -2791,6 +2812,38 @@ LIMIT 25;`
       $('verify-signout-btn').addEventListener('click', async () => {
         if (fbAuth) { try { await fbAuth.signOut(); } catch (e) {} }
         switchAuthTab('signin');
+      });
+
+      $('google-signin-btn').addEventListener('click', async () => {
+        clearAuthError();
+        if (!fbAuth) {
+          showAuthError('Firebase Auth is not configured yet. Please check FIREBASE_CONFIG.');
+          return;
+        }
+        try {
+          const provider = new firebase.auth.GoogleAuthProvider();
+          provider.setCustomParameters({ prompt: 'select_account' });
+          const cred = await fbAuth.signInWithPopup(provider);
+          const u = cred.user;
+          const user = { name: u.displayName || (u.email || 'User').split('@')[0], email: u.email || '' };
+          showToast(`Welcome, ${user.name}!`);
+          enterLobbyAsUser(user);
+        } catch (err) {
+          if (err?.code === 'auth/popup-closed-by-user') return;
+          if (err?.code === 'auth/unauthorized-domain') {
+            showAuthError('This domain is not authorized yet. Add your .vercel.app domain in Firebase Console -> Authentication -> Settings -> Authorized domains.');
+            return;
+          }
+          if (err?.code === 'auth/popup-blocked') {
+            showAuthError('Popup was blocked by your browser. Please allow popups for this site and try again.');
+            return;
+          }
+          if (err?.code === 'auth/operation-not-allowed') {
+            showAuthError('Enable Google Sign-In in Firebase Console -> Authentication -> Sign-in method -> Google.');
+            return;
+          }
+          showAuthError(friendlyFirebaseError(err));
+        }
       });
 
       $('signout-btn').addEventListener('click', async () => {
