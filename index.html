@@ -9,6 +9,7 @@
   <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.3.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.3.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.3.0/firebase-firestore-compat.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -1055,15 +1056,20 @@
         !FIREBASE_CONFIG.apiKey.includes('PASTE_YOUR_');
 
       let fbAuth = null;
+      let fbDb = null;
       if (hasFirebaseKeys && typeof firebase !== 'undefined') {
         try {
           if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
           fbAuth = firebase.auth();
+          if (typeof firebase.firestore === 'function') {
+            fbDb = firebase.firestore();
+          }
         } catch (err) {
           console.warn('Firebase init failed:', err);
           fbAuth = null;
+          fbDb = null;
         }
-      } // 5 MB safe limit for PeerJS P2P data channels
+      }
 
       const CODE_PRESETS = {
         asyncCache: {
@@ -1177,9 +1183,17 @@ LIMIT 25;`
         remoteStreams: new Map(),
         blockedPeerIds: new Set(),
         blockedEmails: new Set(),
+        blockedUids: new Set(),
         joinAttempts: new Map(), // peerId -> count
         roomPasscodeHash: '',
-        waitingQueue: [], // [{ peerId, name, email, initials, conn }]
+        waitingQueue: [], // [{ peerId, uid, name, email, initials, conn }]
+        // Cloud Firestore (Spark free tier)
+        dbActive: false,
+        roomHostUid: null,
+        dbUnsubs: [],
+        dbCodeSaveTimer: null,
+        dbLastSavedCode: '',
+        myVoteMap: new Set(),
         // Room data
         participants: [],
         messages: [],
@@ -1548,6 +1562,331 @@ LIMIT 25;`
         };
       }
 
+      // ---------- CLOUD FIRESTORE (Free Spark Plan — Server-Enforced Rooms) ----------
+      function cleanupFirestoreListeners() {
+        if (state.dbCodeSaveTimer) { clearTimeout(state.dbCodeSaveTimer); state.dbCodeSaveTimer = null; }
+        state.dbUnsubs.forEach(fn => { try { fn(); } catch (e) {} });
+        state.dbUnsubs = [];
+        state.dbActive = false;
+        state.roomHostUid = null;
+      }
+
+      function fsRoomRef(roomCode = state.roomCode) {
+        return fbDb ? fbDb.collection('rooms').doc(roomCode) : null;
+      }
+
+      function getCurrentUid() {
+        return fbAuth?.currentUser?.uid || state.currentUser?.uid || null;
+      }
+
+      function isDbReady() {
+        return !!(fbDb && state.dbActive && state.connMode === 'live' && getCurrentUid());
+      }
+
+      async function initFirestoreRoom(roomCode, passcode, requireApproval) {
+        cleanupFirestoreListeners();
+        const uid = getCurrentUid();
+        if (!fbDb || !uid || state.connMode !== 'live') return { ok: true, mode: 'p2p' };
+
+        const ref = fsRoomRef(roomCode);
+        const passHash = passcode ? await sha256(passcode) : '';
+        state.roomPasscodeHash = passHash;
+
+        try {
+          const snap = await ref.get();
+          if (!snap.exists) {
+            // Create new room — current Firebase user becomes server-verified Host
+            await ref.set({
+              hostUid: uid,
+              hostName: state.displayName,
+              hostEmail: state.currentUser?.email || '',
+              locked: false,
+              requireApproval: !!requireApproval,
+              passcodeHash: passHash,
+              admittedUids: [uid],
+              bannedUids: [],
+              code: $('code-textarea').value || '',
+              codeLang: $('code-lang-select').value || 'javascript',
+              codeFilename: $('code-filename').textContent || 'cacheService.js',
+              codeAuthor: state.displayName,
+              codeUpdatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+              createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+            });
+            state.dbActive = true;
+            state.roomHostUid = uid;
+            state.isHost = true;
+            state.roomLocked = false;
+            state.requireApproval = !!requireApproval;
+            subscribeFirestoreRoom(roomCode, true);
+            showToast('Cloud room secured by Firestore');
+            return { ok: true, mode: 'firestore', role: 'host', admitted: true };
+          }
+
+          const data = snap.data() || {};
+          const banned = Array.isArray(data.bannedUids) ? data.bannedUids : [];
+          const admitted = Array.isArray(data.admittedUids) ? data.admittedUids : [];
+          state.roomHostUid = data.hostUid || null;
+          state.roomLocked = !!data.locked;
+          state.requireApproval = !!data.requireApproval;
+          state.roomPasscodeHash = data.passcodeHash || '';
+          state.blockedUids = new Set(banned);
+
+          if (banned.includes(uid)) {
+            return { ok: false, reason: 'You were removed from this meeting by the Team Leader and cannot rejoin.' };
+          }
+
+          if (data.hostUid === uid) {
+            state.dbActive = true;
+            state.isHost = true;
+            subscribeFirestoreRoom(roomCode, true);
+            return { ok: true, mode: 'firestore', role: 'host', admitted: true };
+          }
+
+          if (admitted.includes(uid)) {
+            state.dbActive = true;
+            state.isHost = false;
+            subscribeFirestoreRoom(roomCode, false);
+            return { ok: true, mode: 'firestore', role: 'member', admitted: true };
+          }
+
+          if (data.locked) {
+            return { ok: false, reason: 'This meeting is currently locked by the Team Leader.' };
+          }
+
+          if (data.passcodeHash && !safeEqual(passHash, data.passcodeHash)) {
+            return { ok: false, reason: 'Incorrect room passcode.' };
+          }
+
+          // Open unlocked room with no passcode and no approval queue -> self-admit via Security Rules
+          if (!data.passcodeHash && !data.requireApproval) {
+            await ref.update({
+              admittedUids: firebase.firestore.FieldValue.arrayUnion(uid),
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+            });
+            state.dbActive = true;
+            state.isHost = false;
+            subscribeFirestoreRoom(roomCode, false);
+            return { ok: true, mode: 'firestore', role: 'member', admitted: true };
+          }
+
+          // Protected by passcode or approval queue -> submit server-verified join request
+          await ref.collection('requests').doc(uid).set({
+            uid,
+            name: state.displayName,
+            email: state.currentUser?.email || '',
+            passcodeHash: passHash,
+            status: 'pending',
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+          });
+          state.dbActive = true;
+          state.isHost = false;
+          listenForOwnJoinDecision(roomCode, uid);
+          return { ok: true, mode: 'firestore', role: 'member', admitted: false, pending: true };
+        } catch (err) {
+          console.warn('Firestore unavailable, falling back to P2P:', err);
+          if (err?.code === 'permission-denied') {
+            showToast('Cloud DB rule denied — running P2P mode (check Firestore Rules)', 'warn');
+          } else {
+            showToast('Firestore not enabled yet — running P2P mode', 'warn');
+          }
+          state.dbActive = false;
+          return { ok: true, mode: 'p2p', admitted: true };
+        }
+      }
+
+      function listenForOwnJoinDecision(roomCode, uid) {
+        const ref = fsRoomRef(roomCode);
+        if (!ref) return;
+        const unsubRoom = ref.onSnapshot((snap) => {
+          if (!snap.exists) return;
+          const data = snap.data() || {};
+          if (Array.isArray(data.bannedUids) && data.bannedUids.includes(uid)) {
+            $('waiting-approval-overlay').classList.add('hidden');
+            leaveMeeting('Removed from meeting', 'You were removed by the Team Leader.');
+            return;
+          }
+          if (Array.isArray(data.admittedUids) && data.admittedUids.includes(uid)) {
+            $('waiting-approval-overlay').classList.add('hidden');
+            cleanupFirestoreListeners();
+            state.dbActive = true;
+            state.roomHostUid = data.hostUid || null;
+            subscribeFirestoreRoom(roomCode, false);
+            showToast('Admitted to secure cloud meeting!');
+          }
+        }, () => {});
+        const unsubReq = ref.collection('requests').doc(uid).onSnapshot((snap) => {
+          if (!snap.exists) return;
+          const req = snap.data() || {};
+          if (req.status === 'denied') {
+            $('waiting-approval-overlay').classList.add('hidden');
+            leaveMeeting('Access Denied', 'The Team Leader declined your request to join.');
+          }
+        }, () => {});
+        state.dbUnsubs.push(unsubRoom, unsubReq);
+      }
+
+      function subscribeFirestoreRoom(roomCode, asHost) {
+        const ref = fsRoomRef(roomCode);
+        const uid = getCurrentUid();
+        if (!ref || !uid) return;
+
+        // 1. Room metadata, lock, banlist & saved code snapshot
+        const unsubRoom = ref.onSnapshot((snap) => {
+          if (!snap.exists) return;
+          const data = snap.data() || {};
+          state.roomHostUid = data.hostUid || state.roomHostUid;
+          state.roomLocked = !!data.locked;
+          state.requireApproval = !!data.requireApproval;
+          state.blockedUids = new Set(Array.isArray(data.bannedUids) ? data.bannedUids : []);
+          if (!asHost && state.blockedUids.has(uid)) {
+            leaveMeeting('Removed from meeting', 'You were removed by the Team Leader and blocked from rejoining.');
+            return;
+          }
+          if (typeof data.code === 'string' && data.code !== state.dbLastSavedCode && data.codeAuthor !== state.displayName) {
+            state.dbLastSavedCode = data.code;
+            $('code-textarea').value = data.code;
+            if (data.codeLang) $('code-lang-select').value = data.codeLang;
+            if (data.codeFilename) $('code-filename').textContent = data.codeFilename;
+            updateLineNumbers();
+          } else if (!state.dbLastSavedCode && typeof data.code === 'string' && data.code.length) {
+            state.dbLastSavedCode = data.code;
+            $('code-textarea').value = data.code;
+            if (data.codeLang) $('code-lang-select').value = data.codeLang;
+            if (data.codeFilename) $('code-filename').textContent = data.codeFilename;
+            updateLineNumbers();
+          }
+          updateHostControlsUI();
+          updateConnectedCountBadge();
+        }, (err) => console.warn('Room listener error:', err));
+        state.dbUnsubs.push(unsubRoom);
+
+        // 2. Saved chat messages (last 100)
+        const unsubMsgs = ref.collection('messages').orderBy('createdAt', 'asc').limitToLast(100).onSnapshot((qs) => {
+          const loaded = [];
+          qs.forEach(doc => {
+            const m = doc.data() || {};
+            loaded.push({ id: m.id || doc.id, sender: m.sender || 'User', time: m.time || '', text: m.text || '', uid: m.uid || '' });
+          });
+          if (loaded.length) {
+            state.messages = loaded;
+            renderChatMessages();
+          }
+        }, (err) => console.warn('Chat listener error:', err));
+        state.dbUnsubs.push(unsubMsgs);
+
+        // 3. Saved issues
+        const unsubIssues = ref.collection('issues').orderBy('createdAt', 'desc').limit(60).onSnapshot((qs) => {
+          const loaded = [];
+          qs.forEach(doc => {
+            const it = doc.data() || {};
+            const votedBy = Array.isArray(it.votedBy) ? it.votedBy : [];
+            loaded.push({
+              id: doc.id,
+              title: it.title || '',
+              tag: it.tag || 'Question',
+              status: it.status === 'resolved' ? 'resolved' : 'open',
+              author: it.author || 'User',
+              votes: Number(it.votes) || votedBy.length || 0,
+              votedBy,
+              voted: votedBy.includes(uid),
+            });
+          });
+          state.issues = loaded;
+          renderIssuesList();
+        }, (err) => console.warn('Issues listener error:', err));
+        state.dbUnsubs.push(unsubIssues);
+
+        // 4. Saved code comments
+        const unsubComments = ref.collection('codeComments').orderBy('createdAt', 'asc').limit(100).onSnapshot((qs) => {
+          const loaded = [];
+          qs.forEach(doc => {
+            const c = doc.data() || {};
+            loaded.push({ id: doc.id, line: Number(c.line) || 1, author: c.author || 'User', text: c.text || '' });
+          });
+          state.codeComments = loaded;
+          renderCodeComments();
+        }, (err) => console.warn('Comments listener error:', err));
+        state.dbUnsubs.push(unsubComments);
+
+        // 5. Host listens to Firestore waiting room requests
+        if (asHost) {
+          const unsubReqs = ref.collection('requests').where('status', '==', 'pending').onSnapshot((qs) => {
+            qs.docChanges().forEach((chg) => {
+              if (chg.type !== 'added' && chg.type !== 'modified') return;
+              const r = chg.doc.data() || {};
+              if (!r.uid || state.blockedUids.has(r.uid)) return;
+              // Auto-admit if approval not required and passcode matches
+              if (!state.requireApproval && (!state.roomPasscodeHash || safeEqual(r.passcodeHash || '', state.roomPasscodeHash))) {
+                approveFirestoreRequest(r.uid);
+                return;
+              }
+              if (!state.waitingQueue.find(w => w.uid === r.uid)) {
+                state.waitingQueue.push({
+                  peerId: 'fs-' + r.uid,
+                  uid: r.uid,
+                  name: r.name || 'Teammate',
+                  email: r.email || '',
+                  initials: getInitials(r.name),
+                  conn: null,
+                });
+                renderWaitingQueue();
+                if (state.activeDrawer !== 'people') toggleDrawer('people');
+                showToast(`${r.name || 'Someone'} is waiting to join`);
+              }
+            });
+          }, (err) => console.warn('Requests listener error:', err));
+          state.dbUnsubs.push(unsubReqs);
+        }
+      }
+
+      async function approveFirestoreRequest(targetUid) {
+        if (!isDbReady() || !state.isHost || !targetUid) return;
+        const ref = fsRoomRef();
+        try {
+          await ref.update({
+            admittedUids: firebase.firestore.FieldValue.arrayUnion(targetUid),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+          });
+          await ref.collection('requests').doc(targetUid).set({ status: 'approved' }, { merge: true });
+        } catch (err) {
+          console.warn('Approve request error:', err);
+        }
+      }
+
+      async function denyFirestoreRequest(targetUid) {
+        if (!isDbReady() || !state.isHost || !targetUid) return;
+        try {
+          await fsRoomRef().collection('requests').doc(targetUid).set({ status: 'denied' }, { merge: true });
+        } catch (err) {
+          console.warn('Deny request error:', err);
+        }
+      }
+
+      async function saveCodeToFirestore() {
+        if (!isDbReady()) return;
+        const code = $('code-textarea').value;
+        state.dbLastSavedCode = code;
+        try {
+          await fsRoomRef().update({
+            code,
+            codeLang: $('code-lang-select').value,
+            codeFilename: $('code-filename').textContent,
+            codeAuthor: state.displayName,
+            codeUpdatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+          });
+        } catch (err) {
+          console.warn('Code save error:', err);
+        }
+      }
+
+      function scheduleFirestoreCodeSave() {
+        if (!isDbReady()) return;
+        if (state.dbCodeSaveTimer) clearTimeout(state.dbCodeSaveTimer);
+        state.dbCodeSaveTimer = setTimeout(saveCodeToFirestore, 3000);
+      }
+
       function startPeerSession(roomCode) {
         if (typeof Peer === 'undefined') {
           setNetStatus('PeerJS unavailable', 'red');
@@ -1635,6 +1974,7 @@ LIMIT 25;`
             conn.send({
               type: 'join-request',
               peerId: state.myPeerId,
+              uid: getCurrentUid() || '',
               name: state.displayName,
               email: state.currentUser?.email || '',
               initials: getInitials(state.displayName),
@@ -1654,6 +1994,7 @@ LIMIT 25;`
             conn.send({
               type: 'hello',
               peerId: state.myPeerId,
+              uid: getCurrentUid() || '',
               name: state.displayName,
               email: state.currentUser?.email || '',
               initials: getInitials(state.displayName),
@@ -1691,7 +2032,9 @@ LIMIT 25;`
       }
 
       function admitPeer(req) {
-        const { peerId, name, email, initials, micOn, camOn, handRaised, conn } = req;
+        const { peerId, uid, name, email, initials, micOn, camOn, handRaised, conn } = req;
+        if (uid && isDbReady() && state.isHost) approveFirestoreRequest(uid);
+        if (!conn) return;
         state.dataConns.set(peerId, conn);
         const existingPeers = Array.from(state.dataConns.keys()).filter(id => id !== peerId);
         // Send welcome + full room state to admitted guest
@@ -1714,6 +2057,7 @@ LIMIT 25;`
         if (!state.participants.find(x => x.id === peerId)) {
           state.participants.push({
             id: peerId,
+            uid: uid || '',
             name: name || 'Teammate',
             email: email || '',
             role: 'Team Member',
@@ -1784,8 +2128,11 @@ LIMIT 25;`
             state.waitingQueue = state.waitingQueue.filter(x => x.peerId !== pid);
             renderWaitingQueue();
             if (req) {
-              try { req.conn.send({ type: 'join-denied', reason: 'Team Leader declined your request to join.' }); } catch (e) {}
-              setTimeout(() => { try { req.conn.close(); } catch (e) {} }, 200);
+              if (req.uid && isDbReady() && state.isHost) denyFirestoreRequest(req.uid);
+              if (req.conn) {
+                try { req.conn.send({ type: 'join-denied', reason: 'Team Leader declined your request to join.' }); } catch (e) {}
+                setTimeout(() => { try { req.conn.close(); } catch (e) {} }, 200);
+              }
             }
           });
         });
@@ -1812,6 +2159,16 @@ LIMIT 25;`
         if (state.connMode === 'live') {
           state.blockedPeerIds.add(peerId);
           if (target?.email) state.blockedEmails.add(target.email.toLowerCase());
+          if (target?.uid) {
+            state.blockedUids.add(target.uid);
+            if (isDbReady() && state.isHost) {
+              fsRoomRef().update({
+                bannedUids: firebase.firestore.FieldValue.arrayUnion(target.uid),
+                admittedUids: firebase.firestore.FieldValue.arrayRemove(target.uid),
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+              }).catch(err => console.warn('Kick DB sync failed:', err));
+            }
+          }
           const conn = state.dataConns.get(peerId);
           if (conn && conn.open) {
             try { conn.send({ type: 'kick', reason: 'You were removed from the meeting by the Team Leader.' }); } catch (e) {}
@@ -1880,7 +2237,8 @@ LIMIT 25;`
         if (state.connMode === 'demo') { setNetStatus('Solo Demo · Team Leader', 'blue'); return; }
         const n = state.dataConns.size;
         const role = state.isHost ? 'Team Leader' : 'Member';
-        setNetStatus(`Live · ${role} (${n} peer${n === 1 ? '' : 's'})`, n > 0 ? 'green' : 'blue');
+        const modeTag = state.dbActive ? 'Cloud' : 'P2P';
+        setNetStatus(`${modeTag} · ${role} (${n} peer${n === 1 ? '' : 's'})`, n > 0 || state.dbActive ? 'green' : 'blue');
       }
 
       function handlePeerData(fromId, msg, rawConn) {
@@ -1896,8 +2254,9 @@ LIMIT 25;`
               return;
             }
             const cleanEmail = String(msg.email || '').trim().toLowerCase().slice(0, 100);
-            // Blocklist check
-            if (state.blockedPeerIds.has(fromId) || (cleanEmail && state.blockedEmails.has(cleanEmail))) {
+            const cleanUid = String(msg.uid || '').trim().slice(0, 128);
+            // Blocklist check (peer ID, email, or Firebase UID)
+            if (state.blockedPeerIds.has(fromId) || (cleanEmail && state.blockedEmails.has(cleanEmail)) || (cleanUid && state.blockedUids.has(cleanUid))) {
               rawConn.send({ type: 'join-denied', reason: 'You were removed by the Team Leader and cannot rejoin this meeting.' });
               setTimeout(() => { try { rawConn.close(); } catch (e) {} }, 200);
               return;
@@ -1984,6 +2343,7 @@ LIMIT 25;`
             if (!p) {
               p = {
                 id: fromId,
+                uid: String(msg.uid || ''),
                 name: msg.name || 'Teammate',
                 email: msg.email || '',
                 role: msg.isHost ? 'Team Leader (Host)' : 'Team Member',
@@ -2403,9 +2763,20 @@ LIMIT 25;`
         if (state.activeDrawer !== 'chat') { state.unreadChat = true; $('badge-chat').classList.remove('hidden'); $('mobile-badge-chat')?.classList.remove('hidden'); }
       }
       function sendChatMessage(text) {
-        const msg = { id: 'm-' + Date.now(), sender: state.displayName, time: nowTimeShort(), text };
+        const cleanText = String(text || '').slice(0, 4000);
+        const msg = { id: 'm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), sender: state.displayName, time: nowTimeShort(), text: cleanText };
         addChatMessageLocal(msg.sender, msg.text, msg.time, msg.id);
         broadcast({ type: 'chat', ...msg });
+        if (isDbReady()) {
+          fsRoomRef().collection('messages').doc(msg.id).set({
+            id: msg.id,
+            uid: getCurrentUid(),
+            sender: msg.sender,
+            text: msg.text,
+            time: msg.time,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+          }).catch(err => console.warn('Chat save failed:', err));
+        }
       }
 
       // ---------- Issues ----------
@@ -2439,12 +2810,24 @@ LIMIT 25;`
 
         document.querySelectorAll('[data-vote-issue]').forEach(b => b.addEventListener('click', () => {
           const it = state.issues.find(x => x.id === b.dataset.voteIssue);
-          if (!it) return; it.voted = !it.voted; it.votes += it.voted ? 1 : -1;
+          if (!it) return;
+          it.voted = !it.voted; it.votes = Math.max(0, (Number(it.votes) || 0) + (it.voted ? 1 : -1));
+          const uid = getCurrentUid();
+          if (isDbReady() && uid) {
+            fsRoomRef().collection('issues').doc(it.id).update({
+              votes: it.votes,
+              votedBy: it.voted ? firebase.firestore.FieldValue.arrayUnion(uid) : firebase.firestore.FieldValue.arrayRemove(uid),
+            }).catch(err => console.warn('Issue vote sync failed:', err));
+          }
           renderIssuesList(); broadcast({ type: 'issues-sync', issues: state.issues });
         }));
         document.querySelectorAll('[data-toggle-issue]').forEach(b => b.addEventListener('click', () => {
           const it = state.issues.find(x => x.id === b.dataset.toggleIssue);
           if (!it) return; it.status = it.status === 'open' ? 'resolved' : 'open';
+          if (isDbReady()) {
+            fsRoomRef().collection('issues').doc(it.id).update({ status: it.status })
+              .catch(err => console.warn('Issue status sync failed:', err));
+          }
           renderIssuesList(); broadcast({ type: 'issues-sync', issues: state.issues });
         }));
       }
@@ -2637,6 +3020,7 @@ LIMIT 25;`
         codeSyncTimer = setTimeout(() => {
           broadcast({ type: 'code-update', code: $('code-textarea').value, lang: $('code-lang-select').value, filename: $('code-filename').textContent, author: state.displayName });
         }, 180);
+        scheduleFirestoreCodeSave();
       }
       function loadCodePreset(key, shouldBroadcast = false) {
         const p = CODE_PRESETS[key]; if (!p) return;
@@ -2744,9 +3128,11 @@ LIMIT 25;`
         state.callDurationSec = 0;
         state.blockedPeerIds.clear();
         state.blockedEmails.clear();
+        state.blockedUids.clear();
 
         const localP = {
           id: 'local',
+          uid: getCurrentUid() || '',
           name,
           email: state.currentUser?.email || '',
           role: state.connMode === 'live' ? 'Connecting…' : 'Team Leader (You)',
@@ -2768,6 +3154,7 @@ LIMIT 25;`
           state.codeComments = [{ id: 'c1', line: 5, author: 'Priya Nair', text: 'Store the in-flight Promise here.' }];
           wb.stickies = [{ id: 's1', x: 36, y: 36, text: 'Problem:\n3 simultaneous calls hit DB.', color: 'bg-amber-200 text-slate-900' }];
           updateHostControlsUI();
+          state._pendingApproval = false;
           setNetStatus('Solo Demo · Team Leader', 'blue');
         } else {
           state.participants = [localP];
@@ -2776,14 +3163,26 @@ LIMIT 25;`
           state.issues = [];
           state.codeComments = [];
           wb.stickies = [];
+          const dbRes = await initFirestoreRoom(code, state.roomPasscode, state.requireApproval);
+          if (!dbRes.ok) {
+            state.inCall = false;
+            showToast(dbRes.reason || 'Access denied', 'error');
+            return;
+          }
           if (!state.localStream) await requestRealAV(true);
           startPeerSession(code);
+          state._pendingApproval = !!dbRes.pending;
         }
 
         $('top-room-code').textContent = code;
         $('bottom-room-code').textContent = code;
         $('info-room-code').textContent = code;
-        $('waiting-approval-overlay').classList.add('hidden');
+        if (state._pendingApproval) {
+          $('waiting-approval-overlay').classList.remove('hidden');
+          $('waiting-approval-msg').textContent = 'Request saved securely. Waiting for the Team Leader to admit you…';
+        } else {
+          $('waiting-approval-overlay').classList.add('hidden');
+        }
         $('lobby-view').classList.add('hidden');
         $('left-view').classList.add('hidden');
         $('meeting-view').classList.remove('hidden');
@@ -2809,6 +3208,7 @@ LIMIT 25;`
       }
 
       function leaveMeeting(customTitle = 'You left the meeting', customSubtitle = null) {
+        cleanupFirestoreListeners();
         stopScreenShare(); destroyPeer();
         if (callTimerInterval) clearInterval(callTimerInterval);
         if (simSpeakerInterval) clearInterval(simSpeakerInterval);
@@ -2872,7 +3272,7 @@ LIMIT 25;`
               showAuthError('Please verify your email before joining meetings.');
               return;
             }
-            const user = { name: cred.user.displayName || email.split('@')[0], email: cred.user.email };
+            const user = { uid: cred.user.uid, name: cred.user.displayName || email.split('@')[0], email: cred.user.email };
             showToast(`Welcome back, ${user.name}!`);
             enterLobbyAsUser(user);
           } catch (err) {
@@ -2907,7 +3307,7 @@ LIMIT 25;`
           if (fbAuth.currentUser.emailVerified) {
             const u = fbAuth.currentUser;
             showToast('Email verified! Welcome to DevMeet.');
-            enterLobbyAsUser({ name: u.displayName || u.email.split('@')[0], email: u.email });
+            enterLobbyAsUser({ uid: u.uid, name: u.displayName || u.email.split('@')[0], email: u.email });
           } else {
             showAuthError('Not verified yet. Click the link in your email, then try again.');
           }
@@ -2942,7 +3342,7 @@ LIMIT 25;`
           provider.setCustomParameters({ prompt: 'select_account' });
           const cred = await fbAuth.signInWithPopup(provider);
           const u = cred.user;
-          const user = { name: u.displayName || (u.email || 'User').split('@')[0], email: u.email || '' };
+          const user = { uid: u.uid, name: u.displayName || (u.email || 'User').split('@')[0], email: u.email || '' };
           showToast(`Welcome, ${user.name}!`);
           enterLobbyAsUser(user);
         } catch (err) {
@@ -3017,11 +3417,23 @@ LIMIT 25;`
         state.roomLocked = !state.roomLocked;
         updateHostControlsUI();
         broadcast({ type: 'room-lock', locked: state.roomLocked });
+        if (isDbReady() && state.isHost) {
+          fsRoomRef().update({
+            locked: state.roomLocked,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+          }).catch(err => console.warn('Lock sync failed:', err));
+        }
         showToast(state.roomLocked ? 'Room locked — no new guests can join' : 'Room unlocked');
       });
       $('toggle-approval-btn').addEventListener('click', () => {
         state.requireApproval = !state.requireApproval;
         updateHostControlsUI();
+        if (isDbReady() && state.isHost) {
+          fsRoomRef().update({
+            requireApproval: state.requireApproval,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+          }).catch(err => console.warn('Approval toggle sync failed:', err));
+        }
         showToast(state.requireApproval ? 'New guests now require your approval' : 'Approval disabled');
       });
       $('cancel-kick-btn').addEventListener('click', () => { state.pendingKickId = null; $('kick-modal').classList.add('hidden'); });
@@ -3116,8 +3528,21 @@ LIMIT 25;`
       }));
       $('issue-form').addEventListener('submit', (e) => {
         e.preventDefault(); const title = $('issue-title-input').value.trim(); if (!title) return;
-        state.issues.unshift({ id: 'i-' + Date.now(), title, tag: $('issue-tag-select').value, status: 'open', author: state.displayName, votes: 1, voted: true });
+        const issue = { id: 'i-' + Date.now(), title: title.slice(0, 240), tag: $('issue-tag-select').value, status: 'open', author: state.displayName, votes: 1, voted: true };
+        state.issues.unshift(issue);
         $('issue-title-input').value = ''; renderIssuesList(); broadcast({ type: 'issues-sync', issues: state.issues });
+        if (isDbReady()) {
+          fsRoomRef().collection('issues').doc(issue.id).set({
+            title: issue.title,
+            tag: issue.tag,
+            status: 'open',
+            author: issue.author,
+            uid: getCurrentUid(),
+            votes: 1,
+            votedBy: [getCurrentUid()],
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+          }).catch(err => console.warn('Issue save failed:', err));
+        }
       });
 
       // Whiteboard
@@ -3160,8 +3585,18 @@ LIMIT 25;`
       $('code-comment-form').addEventListener('submit', (e) => {
         e.preventDefault(); const text = $('code-comment-input').value.trim();
         if (!text) return;
-        state.codeComments.push({ id: 'c-' + Date.now(), line: Math.max(1, Number($('code-comment-line').value) || 1), author: state.displayName, text });
+        const c = { id: 'c-' + Date.now(), line: Math.max(1, Number($('code-comment-line').value) || 1), author: state.displayName, text: text.slice(0, 600) };
+        state.codeComments.push(c);
         $('code-comment-input').value = ''; renderCodeComments(); broadcast({ type: 'code-comments', codeComments: state.codeComments });
+        if (isDbReady()) {
+          fsRoomRef().collection('codeComments').doc(c.id).set({
+            line: c.line,
+            author: c.author,
+            uid: getCurrentUid(),
+            text: c.text,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+          }).catch(err => console.warn('Code comment save failed:', err));
+        }
       });
 
       $('rejoin-btn').addEventListener('click', joinMeeting);
@@ -3189,7 +3624,7 @@ LIMIT 25;`
       if (fbAuth) {
         fbAuth.onAuthStateChanged((fbUser) => {
           if (fbUser && fbUser.emailVerified) {
-            enterLobbyAsUser({ name: fbUser.displayName || fbUser.email.split('@')[0], email: fbUser.email });
+            enterLobbyAsUser({ uid: fbUser.uid, name: fbUser.displayName || fbUser.email.split('@')[0], email: fbUser.email });
           } else if (fbUser && !fbUser.emailVerified) {
             showVerifyPanel(fbUser.email);
           } else {
