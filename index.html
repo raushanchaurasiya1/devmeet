@@ -1,0 +1,2545 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DevMeet — Live Video Meetings, Whiteboard &amp; Code Collaboration</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            meet: {
+              bg: '#131314',
+              surface: '#1e1f22',
+              card: '#2b2d31',
+              hover: '#383a40',
+              border: '#3f4147',
+              blue: '#8ab4f8',
+              blueDark: '#1a73e8',
+              green: '#34a853',
+              red: '#ea4335',
+              yellow: '#fbbc04',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: #131314;
+      color: #f1f3f4;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #3f4147; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #585b63; }
+
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 2px rgba(138, 180, 248, 0.85), 0 0 0 4px rgba(138, 180, 248, 0.25); }
+      50% { box-shadow: 0 0 0 2px rgba(138, 180, 248, 1), 0 0 0 8px rgba(138, 180, 248, 0.08); }
+      100% { box-shadow: 0 0 0 2px rgba(138, 180, 248, 0.85), 0 0 0 4px rgba(138, 180, 248, 0.25); }
+    }
+    .speaking-ring { animation: pulseRing 1.6s ease-in-out infinite; }
+
+    @keyframes floatUp {
+      0% { transform: translateY(0) scale(0.75); opacity: 0; }
+      15% { opacity: 1; transform: translateY(-28px) scale(1.15); }
+      75% { opacity: 0.95; }
+      100% { transform: translateY(-340px) scale(1.0); opacity: 0; }
+    }
+    .reaction-float {
+      position: fixed;
+      bottom: 88px;
+      pointer-events: none;
+      font-size: 2rem;
+      z-index: 60;
+      animation: floatUp 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-item { animation: toastIn 0.2s ease-out forwards; }
+
+    .mirror-video { transform: scaleX(-1); }
+
+    .wb-bg-dark-grid {
+      background-color: #181a1f;
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .wb-bg-dark-dots {
+      background-color: #181a1f;
+      background-image: radial-gradient(rgba(255,255,255,0.16) 1.2px, transparent 1.2px);
+      background-size: 24px 24px;
+    }
+    .wb-bg-light {
+      background-color: #f8fafc;
+      background-image:
+        linear-gradient(to right, rgba(15,23,42,0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(15,23,42,0.06) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .wb-bg-plain { background-color: #14161a; }
+
+    .code-editor-wrap {
+      display: grid;
+      grid-template-columns: 48px 1fr;
+      overflow: auto;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 13px;
+      line-height: 1.65;
+    }
+    .code-textarea {
+      tab-size: 2;
+      resize: none;
+      outline: none;
+      background: transparent;
+      color: #e6edf3;
+      caret-color: #8ab4f8;
+      white-space: pre;
+      overflow-wrap: normal;
+      overflow-x: auto;
+      line-height: 1.65;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 13px;
+    }
+
+    @keyframes eqBar {
+      0%, 100% { height: 4px; }
+      50% { height: 14px; }
+    }
+    .eq-bar {
+      width: 3px;
+      border-radius: 999px;
+      background: #8ab4f8;
+      display: inline-block;
+    }
+    .eq-active .eq-bar:nth-child(1) { animation: eqBar 0.7s ease-in-out infinite; }
+    .eq-active .eq-bar:nth-child(2) { animation: eqBar 0.55s ease-in-out 0.15s infinite; }
+    .eq-active .eq-bar:nth-child(3) { animation: eqBar 0.65s ease-in-out 0.3s infinite; }
+
+    .ctrl-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      transition: background-color 0.15s ease, transform 0.1s ease, color 0.15s ease;
+    }
+    .ctrl-btn:active { transform: scale(0.95); }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col select-none">
+
+  <!-- ==================== TOAST CONTAINER ==================== -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none max-w-sm"></div>
+
+  <!-- ==================== REACTIONS LAYER ==================== -->
+  <div id="reactions-layer" class="pointer-events-none fixed inset-0 z-50 overflow-hidden"></div>
+
+  <!-- ==================== PRE-JOIN LOBBY VIEW ==================== -->
+  <div id="lobby-view" class="h-full w-full overflow-y-auto bg-meet-bg flex flex-col">
+    <header class="w-full px-4 sm:px-8 py-4 flex items-center justify-between border-b border-meet-border/40">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
+          <i data-lucide="code-2" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <span class="font-bold text-lg tracking-tight text-white">Dev<span class="text-meet-blue">Meet</span></span>
+          <span class="hidden sm:inline-block ml-2 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">PeerJS Live WebRTC</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-4 text-sm text-gray-400">
+        <span id="lobby-clock" class="font-medium text-gray-300">--:--</span>
+        <button id="lobby-help-btn" class="p-2 rounded-full hover:bg-meet-card text-gray-300 transition" title="Shortcuts &amp; Info">
+          <i data-lucide="info" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 flex items-center justify-center px-4 sm:px-8 py-8">
+      <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <!-- Camera Preview Card -->
+        <div class="lg:col-span-7 flex flex-col gap-3">
+          <div class="relative aspect-video w-full rounded-2xl bg-meet-surface border border-meet-border overflow-hidden shadow-2xl">
+            <video id="lobby-video" autoplay muted playsinline class="w-full h-full object-cover mirror-video hidden"></video>
+            <div id="lobby-avatar-fallback" class="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-[#1d2026] to-[#13151a]">
+              <div class="w-24 h-24 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-3xl font-bold text-white shadow-xl mb-3" id="lobby-initials">AS</div>
+              <p class="text-sm text-gray-400" id="lobby-cam-status">Camera ready (click Enable Devices for webcam)</p>
+            </div>
+
+            <div class="absolute top-3 left-3 px-3 py-1 rounded-full bg-black/55 backdrop-blur-sm text-xs font-medium text-white flex items-center gap-2">
+              <span id="lobby-badge-name">Aarav Sharma</span>
+              <span id="lobby-mic-eq" class="flex items-end gap-[2px] h-3.5">
+                <span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span>
+              </span>
+            </div>
+
+            <div id="lobby-media-note" class="hidden absolute top-3 right-3 px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-[11px] text-amber-200 backdrop-blur-sm">
+              Data-only / avatar mode
+            </div>
+
+            <div class="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-3">
+              <button id="lobby-mic-btn" class="ctrl-btn w-12 h-12 bg-black/60 hover:bg-black/80 border border-white/20 text-white" title="Toggle Microphone">
+                <i data-lucide="mic" class="w-5 h-5"></i>
+              </button>
+              <button id="lobby-cam-btn" class="ctrl-btn w-12 h-12 bg-black/60 hover:bg-black/80 border border-white/20 text-white" title="Toggle Camera">
+                <i data-lucide="video" class="w-5 h-5"></i>
+              </button>
+              <button id="lobby-enable-av-btn" class="px-3.5 h-12 rounded-full bg-blue-600/90 hover:bg-blue-500 border border-blue-400/30 text-white text-xs font-medium flex items-center gap-2 transition" title="Request real camera &amp; microphone">
+                <i data-lucide="camera" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">Enable Devices</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400 px-1">
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="flex items-center gap-1.5"><i data-lucide="radio" class="w-3.5 h-3.5 text-emerald-400"></i> P2P live calling</span>
+              <span class="flex items-center gap-1.5"><i data-lucide="pen-tool" class="w-3.5 h-3.5 text-blue-400"></i> Synced whiteboard</span>
+              <span class="flex items-center gap-1.5"><i data-lucide="terminal" class="w-3.5 h-3.5 text-violet-400"></i> Synced code editor</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Join Form Column -->
+        <div class="lg:col-span-5 flex flex-col gap-4 bg-meet-surface/70 border border-meet-border/70 rounded-2xl p-6 sm:p-7">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">Ready to collaborate?</h1>
+            <p class="text-sm text-gray-400 mt-1.5">Share your room link with friends for live video, audio, whiteboard drawing, code sharing, and chat.</p>
+          </div>
+
+          <div class="flex flex-col gap-3.5">
+            <!-- Connection Mode -->
+            <div>
+              <span class="block text-xs font-medium text-gray-300 mb-1.5">Meeting mode</span>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-conn-mode="live" class="conn-mode-btn px-3 py-2 rounded-xl border border-emerald-500/60 bg-emerald-500/15 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                  <i data-lucide="wifi" class="w-3.5 h-3.5"></i> Live P2P Room
+                </button>
+                <button type="button" data-conn-mode="demo" class="conn-mode-btn px-3 py-2 rounded-xl border border-meet-border bg-meet-bg text-gray-300 hover:bg-meet-card text-xs font-medium flex items-center justify-center gap-1.5 transition">
+                  <i data-lucide="users" class="w-3.5 h-3.5"></i> Solo Demo
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label for="display-name-input" class="block text-xs font-medium text-gray-300 mb-1.5">Your display name</label>
+              <input id="display-name-input" type="text" value="Aarav Sharma" maxlength="32"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-meet-bg border border-meet-border text-white text-sm focus:outline-none focus:border-meet-blue transition" placeholder="Enter your name" />
+            </div>
+
+            <div>
+              <label for="room-code-input" class="block text-xs font-medium text-gray-300 mb-1.5">Meeting code (share with friends)</label>
+              <div class="flex items-center gap-2">
+                <input id="room-code-input" type="text" value="dev-sync-482"
+                  class="flex-1 px-3.5 py-2.5 rounded-xl bg-meet-bg border border-meet-border text-white text-sm font-mono focus:outline-none focus:border-meet-blue transition" />
+                <button id="gen-code-btn" class="p-2.5 rounded-xl bg-meet-card hover:bg-meet-hover border border-meet-border text-gray-200 transition" title="Generate new room code">
+                  <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                </button>
+                <button id="copy-lobby-link-btn" class="p-2.5 rounded-xl bg-meet-card hover:bg-meet-hover border border-meet-border text-gray-200 transition" title="Copy shareable invite link">
+                  <i data-lucide="link" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <span class="block text-xs font-medium text-gray-300 mb-1.5">Open directly into</span>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" data-start-mode="grid" class="start-mode-btn px-2.5 py-2 rounded-xl border border-meet-blue bg-blue-500/15 text-meet-blue text-xs font-medium flex items-center justify-center gap-1.5 transition">
+                  <i data-lucide="video" class="w-3.5 h-3.5"></i> Call
+                </button>
+                <button type="button" data-start-mode="whiteboard" class="start-mode-btn px-2.5 py-2 rounded-xl border border-meet-border bg-meet-bg text-gray-300 hover:bg-meet-card text-xs font-medium flex items-center justify-center gap-1.5 transition">
+                  <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i> Board
+                </button>
+                <button type="button" data-start-mode="code" class="start-mode-btn px-2.5 py-2 rounded-xl border border-meet-border bg-meet-bg text-gray-300 hover:bg-meet-card text-xs font-medium flex items-center justify-center gap-1.5 transition">
+                  <i data-lucide="code-2" class="w-3.5 h-3.5"></i> Code
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <button id="join-meeting-btn" class="w-full py-3 rounded-full bg-meet-blueDark hover:bg-blue-600 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg shadow-blue-600/25 transition">
+            <i data-lucide="video" class="w-4 h-4"></i>
+            Join Live Meeting
+          </button>
+
+          <p id="lobby-mode-desc" class="text-[11px] text-gray-400 text-center leading-relaxed">
+            First person to join a code becomes the room host. Friends who open the same room link connect live via PeerJS WebRTC.
+          </p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== MAIN MEETING ROOM VIEW ==================== -->
+  <div id="meeting-view" class="hidden h-full w-full flex flex-col bg-meet-bg overflow-hidden">
+    <header class="h-12 px-3 sm:px-5 flex items-center justify-between border-b border-meet-border/40 bg-meet-bg/95 shrink-0 z-20 gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shrink-0">
+          <i data-lucide="code-2" class="w-4 h-4 text-white"></i>
+        </div>
+        <button id="top-room-copy-btn" class="flex items-center gap-1.5 text-xs font-mono text-gray-300 hover:text-white bg-meet-surface hover:bg-meet-card px-2.5 py-1 rounded-full border border-meet-border/60 transition truncate max-w-[140px] sm:max-w-none" title="Copy invite link">
+          <span id="top-room-code">dev-sync-482</span>
+          <i data-lucide="link" class="w-3 h-3 shrink-0"></i>
+        </button>
+        <span id="net-status-pill" class="hidden md:inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-500/30">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="net-status-text">Connecting…</span>
+        </span>
+        <span id="call-timer" class="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full hidden lg:inline-flex items-center gap-1">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="call-timer-text">00:00</span>
+        </span>
+      </div>
+
+      <!-- Stage Switcher Pills -->
+      <div class="flex items-center gap-1 bg-meet-surface p-1 rounded-full border border-meet-border/60">
+        <button data-stage="grid" class="stage-pill px-3 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Meet</span>
+        </button>
+        <button data-stage="whiteboard" class="stage-pill px-3 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Whiteboard</span>
+        </button>
+        <button data-stage="code" class="stage-pill px-3 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="code-2" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Code Share</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button id="toggle-layout-btn" class="hidden md:inline-flex items-center gap-1 text-xs text-gray-300 hover:text-white px-2.5 py-1 rounded-full hover:bg-meet-card transition" title="Switch video layout">
+          <i data-lucide="grid-2x2" class="w-3.5 h-3.5"></i>
+          <span id="layout-label">Grid</span>
+        </button>
+        <button id="shortcuts-btn" class="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-meet-card transition" title="Keyboard shortcuts">
+          <i data-lucide="keyboard" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </header>
+
+    <div class="flex-1 flex min-h-0 overflow-hidden relative">
+      <!-- STAGE AREA -->
+      <div class="flex-1 flex flex-col min-w-0 min-h-0 p-2 sm:p-3 gap-2 relative overflow-hidden">
+
+        <div id="screen-share-banner" class="hidden shrink-0 px-3 py-1.5 rounded-xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-between text-xs text-blue-100">
+          <div class="flex items-center gap-2">
+            <i data-lucide="monitor-up" class="w-4 h-4 text-meet-blue"></i>
+            <span>You are presenting your screen to everyone in the room</span>
+          </div>
+          <button id="stop-share-banner-btn" class="px-2.5 py-1 rounded-full bg-red-500/90 hover:bg-red-500 text-white font-medium transition">Stop presenting</button>
+        </div>
+
+        <!-- 1. VIDEO GRID STAGE -->
+        <div id="stage-grid" class="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
+          <div id="shared-screen-container" class="hidden relative flex-1 min-h-[220px] rounded-2xl bg-black border border-meet-border overflow-hidden">
+            <video id="screen-share-video" autoplay playsinline class="w-full h-full object-contain"></video>
+            <div class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/70 text-xs text-white flex items-center gap-1.5">
+              <i data-lucide="monitor" class="w-3.5 h-3.5 text-meet-blue"></i> Your Shared Screen
+            </div>
+          </div>
+          <div id="video-grid" class="flex-1 min-h-0 grid gap-2 sm:gap-3 auto-rows-fr"></div>
+        </div>
+
+        <!-- 2. WHITEBOARD STAGE -->
+        <div id="stage-whiteboard" class="hidden flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
+          <div class="shrink-0 bg-meet-surface border border-meet-border rounded-2xl px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shadow-lg">
+            <div class="flex items-center gap-1 flex-wrap">
+              <button data-wb-tool="pen" class="wb-tool-btn p-2 rounded-lg text-gray-300 hover:bg-meet-hover transition" title="Pen"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+              <button data-wb-tool="highlighter" class="wb-tool-btn p-2 rounded-lg text-gray-300 hover:bg-meet-hover transition" title="Highlighter"><i data-lucide="highlighter" class="w-4 h-4"></i></button>
+              <button data-wb-tool="line" class="wb-tool-btn p-2 rounded-lg text-gray-300 hover:bg-meet-hover transition" title="Line"><i data-lucide="minus" class="w-4 h-4"></i></button>
+              <button data-wb-tool="arrow" class="wb-tool-btn p-2 rounded-lg text-gray-300 hover:bg-meet-hover transition" title="Arrow"><i data-lucide="arrow-up-right" class="w-4 h-4"></i></button>
+              <button data-wb-tool="rect" class="wb-tool-btn p-2 rounded-lg text-gray-300 hover:bg-meet-hover transition" title="Rectangle"><i data-lucide="square" class="w-4 h-4"></i></button>
+              <button data-wb-tool="circle" class="wb-tool-btn p-2 rounded-lg text-gray-300 hover:bg-meet-hover transition" title="Circle"><i data-lucide="circle" class="w-4 h-4"></i></button>
+              <button data-wb-tool="text" class="wb-tool-btn p-2 rounded-lg text-gray-300 hover:bg-meet-hover transition" title="Add Text"><i data-lucide="type" class="w-4 h-4"></i></button>
+              <button data-wb-tool="eraser" class="wb-tool-btn p-2 rounded-lg text-gray-300 hover:bg-meet-hover transition" title="Eraser"><i data-lucide="eraser" class="w-4 h-4"></i></button>
+              <span class="w-px h-5 bg-meet-border mx-1"></span>
+              <button id="wb-add-sticky-btn" class="px-2 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 border border-amber-500/30 flex items-center gap-1 transition" title="Add draggable sticky note">
+                <i data-lucide="sticky-note" class="w-3.5 h-3.5"></i> Note
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap">
+              <div id="wb-colors" class="flex items-center gap-1"></div>
+              <div class="flex items-center gap-1.5 pl-1 border-l border-meet-border">
+                <input id="wb-stroke-size" type="range" min="2" max="16" value="3" class="w-16 accent-blue-400 cursor-pointer" title="Stroke width" />
+                <span id="wb-stroke-label" class="text-[11px] font-mono text-gray-400 w-5">3px</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1">
+              <select id="wb-bg-select" class="bg-meet-bg border border-meet-border rounded-lg text-[11px] text-gray-200 px-2 py-1.5 focus:outline-none">
+                <option value="wb-bg-dark-grid">Dark Grid</option>
+                <option value="wb-bg-dark-dots">Dark Dots</option>
+                <option value="wb-bg-light">Light Grid</option>
+                <option value="wb-bg-plain">Solid Dark</option>
+              </select>
+              <button id="wb-undo-btn" class="p-2 rounded-lg text-gray-300 hover:bg-meet-hover transition" title="Undo"><i data-lucide="undo-2" class="w-4 h-4"></i></button>
+              <button id="wb-redo-btn" class="p-2 rounded-lg text-gray-300 hover:bg-meet-hover transition" title="Redo"><i data-lucide="redo-2" class="w-4 h-4"></i></button>
+              <button id="wb-export-btn" class="p-2 rounded-lg text-gray-300 hover:bg-meet-hover transition" title="Download PNG"><i data-lucide="download" class="w-4 h-4"></i></button>
+              <button id="wb-clear-btn" class="p-2 rounded-lg text-red-400 hover:bg-red-500/15 transition" title="Clear board"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+            </div>
+          </div>
+
+          <div id="wb-container" class="relative flex-1 min-h-0 rounded-2xl border border-meet-border overflow-hidden wb-bg-dark-grid shadow-inner">
+            <canvas id="wb-canvas" class="w-full h-full block touch-none cursor-crosshair"></canvas>
+            <div id="wb-stickies-layer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+            <input id="wb-text-input" type="text" placeholder="Type & press Enter"
+              class="hidden absolute z-30 bg-meet-surface/95 border border-meet-blue rounded-lg px-2 py-1 text-sm text-white focus:outline-none shadow-xl min-w-[160px]" />
+            <div class="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-sm text-[11px] text-gray-300 pointer-events-none flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              <span id="wb-tool-hint">Pen active — strokes sync live with connected peers</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. CODE SHARE & DISCUSSION STAGE -->
+        <div id="stage-code" class="hidden flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
+          <div class="shrink-0 bg-meet-surface border border-meet-border rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <select id="code-preset-select" class="bg-meet-bg border border-meet-border rounded-lg text-xs text-gray-200 px-2.5 py-1.5 focus:outline-none focus:border-meet-blue">
+                <option value="asyncCache">Preset: Race Condition in Async Cache</option>
+                <option value="rateLimiter">Preset: API Rate Limiter (Node/JS)</option>
+                <option value="pythonBug">Preset: Mutable Default Arg (Python)</option>
+                <option value="sqlQuery">Preset: Slow Join Optimization (SQL)</option>
+              </select>
+              <select id="code-lang-select" class="bg-meet-bg border border-meet-border rounded-lg text-xs font-mono text-meet-blue px-2.5 py-1.5 focus:outline-none focus:border-meet-blue">
+                <option value="javascript">JavaScript</option>
+                <option value="typescript">TypeScript</option>
+                <option value="python">Python</option>
+                <option value="sql">SQL</option>
+                <option value="go">Go</option>
+                <option value="rust">Rust</option>
+                <option value="html">HTML/CSS</option>
+              </select>
+              <span id="code-sync-badge" class="hidden md:inline-flex items-center gap-1 text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Live Synced
+              </span>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button id="code-run-btn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition" title="Execute JavaScript snippet">
+                <i data-lucide="play" class="w-3.5 h-3.5"></i> Run JS
+              </button>
+              <button id="code-share-chat-btn" class="px-2.5 py-1.5 rounded-lg bg-meet-card hover:bg-meet-hover border border-meet-border text-gray-200 text-xs font-medium flex items-center gap-1.5 transition" title="Post code snippet to team chat">
+                <i data-lucide="send" class="w-3.5 h-3.5"></i> To Chat
+              </button>
+              <button id="code-copy-btn" class="p-1.5 rounded-lg bg-meet-card hover:bg-meet-hover border border-meet-border text-gray-200 transition" title="Copy code">
+                <i data-lucide="copy" class="w-4 h-4"></i>
+              </button>
+              <button id="code-clear-btn" class="p-1.5 rounded-lg bg-meet-card hover:bg-meet-hover border border-meet-border text-gray-400 hover:text-red-400 transition" title="Clear editor">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2 overflow-hidden">
+            <div class="lg:col-span-8 flex flex-col min-h-0 rounded-2xl border border-meet-border bg-[#0d1117] overflow-hidden">
+              <div class="px-3 py-1.5 bg-[#161b22] border-b border-meet-border/70 flex items-center justify-between text-[11px] text-gray-400">
+                <div class="flex items-center gap-2">
+                  <span class="flex gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-500/80"></span><span class="w-2.5 h-2.5 rounded-full bg-amber-500/80"></span><span class="w-2.5 h-2.5 rounded-full bg-emerald-500/80"></span></span>
+                  <span id="code-filename" class="font-mono text-gray-300 ml-1">cacheService.js</span>
+                </div>
+                <span id="code-editor-author" class="text-gray-400">Click any line # to pin a review note</span>
+              </div>
+              <div id="code-editor-wrap" class="code-editor-wrap flex-1 min-h-0">
+                <div id="code-line-numbers" class="py-3 px-2 bg-[#0d1117] border-r border-meet-border/40 text-right text-gray-500 select-none flex flex-col"></div>
+                <textarea id="code-textarea" spellcheck="false" class="code-textarea w-full h-full py-3 px-3"></textarea>
+              </div>
+            </div>
+
+            <div class="lg:col-span-4 flex flex-col gap-2 min-h-0 overflow-hidden">
+              <div class="flex flex-col rounded-2xl border border-meet-border bg-[#0d1117] overflow-hidden h-[44%] min-h-[120px]">
+                <div class="px-3 py-1.5 bg-[#161b22] border-b border-meet-border/70 flex items-center justify-between text-[11px] text-gray-300">
+                  <span class="flex items-center gap-1.5 font-medium"><i data-lucide="terminal" class="w-3.5 h-3.5 text-emerald-400"></i> Console Output</span>
+                  <button id="clear-console-btn" class="text-gray-400 hover:text-white transition">Clear</button>
+                </div>
+                <div id="code-console-output" class="flex-1 overflow-y-auto p-3 font-mono text-xs text-gray-300 space-y-1">
+                  <div class="text-gray-500">Click "Run JS" to test JavaScript snippets safely in browser.</div>
+                </div>
+              </div>
+
+              <div class="flex-1 flex flex-col rounded-2xl border border-meet-border bg-meet-surface overflow-hidden min-h-[130px]">
+                <div class="px-3 py-1.5 border-b border-meet-border/70 flex items-center justify-between text-[11px] text-gray-300">
+                  <span class="flex items-center gap-1.5 font-medium"><i data-lucide="message-square-code" class="w-3.5 h-3.5 text-meet-blue"></i> Line Comments</span>
+                  <span id="code-comment-count" class="px-1.5 py-0.5 rounded-full bg-meet-card text-gray-300">0</span>
+                </div>
+                <div id="code-comments-list" class="flex-1 overflow-y-auto p-2.5 space-y-2 text-xs"></div>
+                <form id="code-comment-form" class="p-2 border-t border-meet-border/70 flex items-center gap-1.5">
+                  <input id="code-comment-line" type="number" min="1" value="1" class="w-12 px-1.5 py-1.5 rounded-lg bg-meet-bg border border-meet-border text-xs font-mono text-center text-meet-blue focus:outline-none" title="Line number" />
+                  <input id="code-comment-input" type="text" placeholder="Add review comment..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-meet-bg border border-meet-border text-xs text-white focus:outline-none focus:border-meet-blue" />
+                  <button type="submit" class="p-1.5 rounded-lg bg-meet-blueDark hover:bg-blue-600 text-white transition" title="Add comment"><i data-lucide="send" class="w-3.5 h-3.5"></i></button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="pip-strip" class="hidden shrink-0 h-24 sm:h-28 flex items-center gap-2 overflow-x-auto no-scrollbar pt-1"></div>
+
+        <div id="captions-overlay" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 w-[92%] max-w-2xl bg-black/80 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-2.5 z-30 shadow-2xl">
+          <div class="flex items-start gap-2.5">
+            <span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/25 text-meet-blue" id="caption-speaker">CC</span>
+            <p class="text-sm text-white leading-snug" id="caption-text">Listening for speech…</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- COLLAPSIBLE RIGHT SIDE DRAWER -->
+      <aside id="side-drawer" class="hidden w-full sm:w-80 lg:w-96 shrink-0 bg-meet-surface border-l border-meet-border flex flex-col z-40 absolute sm:relative inset-0 sm:inset-auto">
+        <div class="h-12 px-4 border-b border-meet-border flex items-center justify-between shrink-0">
+          <h2 id="drawer-title" class="font-semibold text-sm text-white">In-call messages</h2>
+          <button id="close-drawer-btn" class="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-meet-card transition" title="Close panel">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Drawer: PEOPLE -->
+        <div id="panel-people" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden">
+          <div class="p-3 border-b border-meet-border/60 space-y-2">
+            <button id="invite-copy-btn" class="w-full py-2 px-3 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-meet-blue text-xs font-medium flex items-center justify-center gap-2 transition">
+              <i data-lucide="user-plus" class="w-4 h-4"></i> Copy shareable invite link
+            </button>
+            <input id="people-search-input" type="text" placeholder="Search teammates..." class="w-full px-3 py-1.5 rounded-lg bg-meet-bg border border-meet-border text-xs text-white focus:outline-none focus:border-meet-blue" />
+          </div>
+          <div id="people-list" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
+        </div>
+
+        <!-- Drawer: CHAT -->
+        <div id="panel-chat" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden">
+          <div class="px-3 py-2 bg-meet-bg/50 border-b border-meet-border/50 text-[11px] text-gray-400 flex items-center gap-1.5">
+            <i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i> Wrap code in backticks (<code class="text-meet-blue">```code```</code>) for formatted snippets.
+          </div>
+          <div id="chat-messages" class="flex-1 overflow-y-auto p-3 space-y-3"></div>
+          <form id="chat-form" class="p-3 border-t border-meet-border flex flex-col gap-2">
+            <div class="flex items-end gap-2">
+              <textarea id="chat-input" rows="1" placeholder="Send a message to everyone..."
+                class="flex-1 max-h-28 px-3 py-2 rounded-xl bg-meet-bg border border-meet-border text-xs text-white focus:outline-none focus:border-meet-blue resize-none"></textarea>
+              <button type="submit" class="p-2.5 rounded-xl bg-meet-blueDark hover:bg-blue-600 text-white transition shrink-0" title="Send message">
+                <i data-lucide="send" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Drawer: PROBLEMS / ISSUES TRACKER -->
+        <div id="panel-issues" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden">
+          <div class="p-3 border-b border-meet-border/60 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1 text-xs">
+              <button data-issue-filter="all" class="issue-filter-btn px-2.5 py-1 rounded-full bg-blue-500/20 text-meet-blue font-medium">All</button>
+              <button data-issue-filter="open" class="issue-filter-btn px-2.5 py-1 rounded-full text-gray-400 hover:bg-meet-card">Open</button>
+              <button data-issue-filter="resolved" class="issue-filter-btn px-2.5 py-1 rounded-full text-gray-400 hover:bg-meet-card">Resolved</button>
+            </div>
+            <span id="issues-count-label" class="text-[11px] text-gray-400">0 items</span>
+          </div>
+          <div id="issues-list" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
+          <form id="issue-form" class="p-3 border-t border-meet-border space-y-2">
+            <input id="issue-title-input" type="text" placeholder="Raise a bug, blocker, or question..."
+              class="w-full px-3 py-2 rounded-xl bg-meet-bg border border-meet-border text-xs text-white focus:outline-none focus:border-meet-blue" />
+            <div class="flex items-center justify-between gap-2">
+              <select id="issue-tag-select" class="bg-meet-bg border border-meet-border rounded-lg text-xs text-gray-200 px-2 py-1.5 focus:outline-none">
+                <option value="Bug">Bug</option>
+                <option value="Performance">Performance</option>
+                <option value="Architecture">Architecture</option>
+                <option value="Question">Question</option>
+              </select>
+              <button type="submit" class="px-3 py-1.5 rounded-lg bg-meet-blueDark hover:bg-blue-600 text-white text-xs font-medium flex items-center gap-1 transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Post Problem
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Drawer: INFO & SETTINGS -->
+        <div id="panel-info" class="hidden flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+          <div class="p-3.5 rounded-xl bg-meet-bg border border-meet-border space-y-2">
+            <h3 class="font-semibold text-white text-sm">Invite friends</h3>
+            <p class="text-gray-400">Send this link or room code so friends join your exact live PeerJS room.</p>
+            <div class="flex items-center justify-between bg-meet-surface px-3 py-2 rounded-lg border border-meet-border">
+              <span id="info-room-code" class="font-mono text-meet-blue truncate">dev-sync-482</span>
+              <button id="info-copy-btn" class="text-gray-300 hover:text-white flex items-center gap-1 shrink-0 ml-2"><i data-lucide="link" class="w-3.5 h-3.5"></i> Copy link</button>
+            </div>
+            <div id="info-peer-status" class="text-[11px] text-emerald-300">Role: Initializing…</div>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-meet-bg border border-meet-border space-y-2.5">
+            <h3 class="font-semibold text-white text-sm">Audio &amp; Video</h3>
+            <div class="space-y-1">
+              <label class="text-gray-400">Camera status</label>
+              <div id="info-cam-state" class="text-gray-200 font-medium">Not enabled yet</div>
+            </div>
+            <div class="space-y-1">
+              <label class="text-gray-400">Microphone status</label>
+              <div id="info-mic-state" class="text-gray-200 font-medium">Not enabled yet</div>
+            </div>
+            <button id="info-retry-av-btn" class="w-full py-2 rounded-lg bg-meet-card hover:bg-meet-hover border border-meet-border text-white font-medium transition">
+              Connect / Refresh Mic &amp; Camera
+            </button>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-meet-bg border border-meet-border space-y-1.5">
+            <h3 class="font-semibold text-white text-sm">How PeerJS Rooms Work</h3>
+            <p class="text-gray-400 leading-relaxed">
+              The first person to join a room code becomes the host on the public PeerJS signaling broker. Anyone else opening the same link or code establishes a direct encrypted WebRTC mesh call for audio, video, whiteboard, code, chat, and issues.
+            </p>
+            <p class="text-gray-500 leading-relaxed">
+              Tip: If one friend is on strict corporate Wi-Fi or mobile carrier NAT that blocks direct P2P, switching to a network with standard NAT or adding a TURN server fixes connectivity.
+            </p>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- BOTTOM CONTROL BAR -->
+    <footer class="h-[72px] px-3 sm:px-5 bg-meet-bg border-t border-meet-border/40 flex items-center justify-between gap-2 shrink-0 z-30">
+      <div class="hidden lg:flex items-center gap-2 text-xs text-gray-300 min-w-[160px]">
+        <span id="bottom-clock" class="font-medium text-white">--:--</span>
+        <span class="text-gray-600">|</span>
+        <span id="bottom-room-code" class="font-mono text-gray-400 truncate">dev-sync-482</span>
+      </div>
+
+      <div class="flex items-center justify-center gap-1.5 sm:gap-2.5 flex-1">
+        <button id="ctrl-mic-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white" title="Mute / Unmute (M)">
+          <i data-lucide="mic" class="w-5 h-5"></i>
+        </button>
+        <button id="ctrl-cam-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white" title="Turn camera on/off (V)">
+          <i data-lucide="video" class="w-5 h-5"></i>
+        </button>
+        <button id="ctrl-cc-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white hidden sm:inline-flex" title="Turn on captions">
+          <i data-lucide="captions" class="w-5 h-5"></i>
+        </button>
+        <div class="relative">
+          <button id="ctrl-react-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white" title="Send a reaction">
+            <i data-lucide="smile" class="w-5 h-5"></i>
+          </button>
+          <div id="reactions-popup" class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 bg-meet-surface border border-meet-border rounded-full px-2.5 py-1.5 flex items-center gap-1 shadow-2xl z-50">
+            <button data-emoji="👍" class="emoji-btn w-9 h-9 rounded-full hover:bg-meet-hover text-lg flex items-center justify-center transition">👍</button>
+            <button data-emoji="❤️" class="emoji-btn w-9 h-9 rounded-full hover:bg-meet-hover text-lg flex items-center justify-center transition">❤️</button>
+            <button data-emoji="🔥" class="emoji-btn w-9 h-9 rounded-full hover:bg-meet-hover text-lg flex items-center justify-center transition">🔥</button>
+            <button data-emoji="😂" class="emoji-btn w-9 h-9 rounded-full hover:bg-meet-hover text-lg flex items-center justify-center transition">😂</button>
+            <button data-emoji="🚀" class="emoji-btn w-9 h-9 rounded-full hover:bg-meet-hover text-lg flex items-center justify-center transition">🚀</button>
+            <button data-emoji="💡" class="emoji-btn w-9 h-9 rounded-full hover:bg-meet-hover text-lg flex items-center justify-center transition">💡</button>
+          </div>
+        </div>
+        <button id="ctrl-share-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white" title="Present screen">
+          <i data-lucide="monitor-up" class="w-5 h-5"></i>
+        </button>
+        <button id="ctrl-hand-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white" title="Raise hand (H)">
+          <i data-lucide="hand" class="w-5 h-5"></i>
+        </button>
+        <button id="ctrl-wb-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white" title="Open Whiteboard (W)">
+          <i data-lucide="pen-tool" class="w-5 h-5"></i>
+        </button>
+        <button id="ctrl-code-btn" class="ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white" title="Open Code Share (C)">
+          <i data-lucide="code-2" class="w-5 h-5"></i>
+        </button>
+        <button id="ctrl-leave-btn" class="ctrl-btn h-11 px-4 sm:px-5 bg-meet-red hover:bg-red-600 text-white font-medium gap-2 ml-1" title="Leave call">
+          <i data-lucide="phone-off" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="flex items-center justify-end gap-1 sm:gap-1.5 min-w-[140px] sm:min-w-[180px]">
+        <button data-drawer="info" class="drawer-btn ctrl-btn w-10 h-10 text-gray-300 hover:bg-meet-card" title="Meeting details">
+          <i data-lucide="info" class="w-5 h-5"></i>
+        </button>
+        <button data-drawer="people" class="drawer-btn ctrl-btn w-10 h-10 text-gray-300 hover:bg-meet-card relative" title="Show everyone">
+          <i data-lucide="users" class="w-5 h-5"></i>
+          <span id="badge-people" class="absolute -top-0.5 -right-0.5 text-[10px] font-bold bg-meet-card border border-meet-border text-white rounded-full px-1 min-w-[16px] text-center">1</span>
+        </button>
+        <button data-drawer="chat" class="drawer-btn ctrl-btn w-10 h-10 text-gray-300 hover:bg-meet-card relative" title="Chat with everyone">
+          <i data-lucide="message-square" class="w-5 h-5"></i>
+          <span id="badge-chat" class="hidden absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-meet-blue"></span>
+        </button>
+        <button data-drawer="issues" class="drawer-btn ctrl-btn w-10 h-10 text-gray-300 hover:bg-meet-card relative" title="Problems &amp; Discussions">
+          <i data-lucide="bug" class="w-5 h-5"></i>
+          <span id="badge-issues" class="absolute -top-0.5 -right-0.5 text-[10px] font-bold bg-amber-500 text-black rounded-full px-1 min-w-[16px] text-center">0</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==================== POST-CALL LEFT SCREEN ==================== -->
+  <div id="left-view" class="hidden h-full w-full bg-meet-bg flex flex-col items-center justify-center p-6 text-center">
+    <div class="w-full max-w-md bg-meet-surface border border-meet-border rounded-3xl p-8 space-y-5 shadow-2xl">
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-meet-card flex items-center justify-center text-meet-blue">
+        <i data-lucide="phone-off" class="w-8 h-8"></i>
+      </div>
+      <div>
+        <h2 class="text-2xl font-bold text-white">You left the meeting</h2>
+        <p class="text-sm text-gray-400 mt-1">Session summary for <span id="left-room-code" class="font-mono text-gray-200">dev-sync-482</span></p>
+      </div>
+      <div class="grid grid-cols-3 gap-2 text-center bg-meet-bg rounded-2xl p-3 border border-meet-border/60">
+        <div>
+          <div id="summary-duration" class="text-lg font-bold text-white font-mono">00:00</div>
+          <div class="text-[11px] text-gray-400">Duration</div>
+        </div>
+        <div>
+          <div id="summary-messages" class="text-lg font-bold text-white font-mono">0</div>
+          <div class="text-[11px] text-gray-400">Messages</div>
+        </div>
+        <div>
+          <div id="summary-issues" class="text-lg font-bold text-white font-mono">0</div>
+          <div class="text-[11px] text-gray-400">Open Issues</div>
+        </div>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button id="rejoin-btn" class="flex-1 py-2.5 px-4 rounded-full bg-meet-card hover:bg-meet-hover border border-meet-border text-white text-sm font-medium transition">
+          Rejoin
+        </button>
+        <button id="return-home-btn" class="flex-1 py-2.5 px-4 rounded-full bg-meet-blueDark hover:bg-blue-600 text-white text-sm font-medium transition">
+          Return to home
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== KEYBOARD SHORTCUTS MODAL ==================== -->
+  <div id="shortcuts-modal" class="hidden fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-meet-surface border border-meet-border rounded-2xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-semibold text-white flex items-center gap-2"><i data-lucide="keyboard" class="w-4 h-4 text-meet-blue"></i> Keyboard Shortcuts</h3>
+        <button id="close-shortcuts-btn" class="p-1 rounded-full hover:bg-meet-card text-gray-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="space-y-2 text-sm">
+        <div class="flex justify-between py-1.5 border-b border-meet-border/50"><span class="text-gray-300">Toggle Microphone</span><kbd class="px-2 py-0.5 rounded bg-meet-bg border border-meet-border font-mono text-xs text-meet-blue">M</kbd></div>
+        <div class="flex justify-between py-1.5 border-b border-meet-border/50"><span class="text-gray-300">Toggle Camera</span><kbd class="px-2 py-0.5 rounded bg-meet-bg border border-meet-border font-mono text-xs text-meet-blue">V</kbd></div>
+        <div class="flex justify-between py-1.5 border-b border-meet-border/50"><span class="text-gray-300">Raise / Lower Hand</span><kbd class="px-2 py-0.5 rounded bg-meet-bg border border-meet-border font-mono text-xs text-meet-blue">H</kbd></div>
+        <div class="flex justify-between py-1.5 border-b border-meet-border/50"><span class="text-gray-300">Toggle Whiteboard</span><kbd class="px-2 py-0.5 rounded bg-meet-bg border border-meet-border font-mono text-xs text-meet-blue">W</kbd></div>
+        <div class="flex justify-between py-1.5 border-b border-meet-border/50"><span class="text-gray-300">Toggle Code Share</span><kbd class="px-2 py-0.5 rounded bg-meet-bg border border-meet-border font-mono text-xs text-meet-blue">C</kbd></div>
+        <div class="flex justify-between py-1.5"><span class="text-gray-300">Close modals / popups</span><kbd class="px-2 py-0.5 rounded bg-meet-bg border border-meet-border font-mono text-xs text-meet-blue">Esc</kbd></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== APP SCRIPT ==================== -->
+  <script>
+    (() => {
+      const CODE_PRESETS = {
+        asyncCache: {
+          filename: 'cacheService.js',
+          lang: 'javascript',
+          code: `// Bug: Concurrent requests trigger duplicate DB fetches (cache stampede)
+const cache = new Map();
+
+async function fetchUserProfile(userId) {
+  if (cache.has(userId)) {
+    return cache.get(userId);
+  }
+
+  const data = await new Promise((resolve) => {
+    setTimeout(() => {
+      resolve({ id: userId, role: 'engineer', fetchedAt: Date.now() });
+    }, 60);
+  });
+
+  cache.set(userId, data);
+  return data;
+}
+
+Promise.all([
+  fetchUserProfile('u-101'),
+  fetchUserProfile('u-101'),
+  fetchUserProfile('u-101')
+]).then((res) => {
+  console.log('Fetched count:', res.length);
+  console.log('Timestamps identical?', res[0].fetchedAt === res[1].fetchedAt);
+  console.log('Sample result:', res[0]);
+});`
+        },
+        rateLimiter: {
+          filename: 'rateLimiter.js',
+          lang: 'javascript',
+          code: `function createRateLimiter(maxRequests, windowMs) {
+  const hits = new Map();
+
+  return function allowRequest(clientId, now = Date.now()) {
+    const timestamps = (hits.get(clientId) || []).filter(t => now - t < windowMs);
+    if (timestamps.length >= maxRequests) {
+      return { allowed: false, remaining: 0 };
+    }
+    timestamps.push(now);
+    hits.set(clientId, timestamps);
+    return { allowed: true, remaining: maxRequests - timestamps.length };
+  };
+}
+
+const limiter = createRateLimiter(3, 1000);
+for (let i = 1; i <= 5; i++) {
+  console.log(\`Request #\${i}:\`, limiter('192.168.1.10'));
+}`
+        },
+        pythonBug: {
+          filename: 'task_queue.py',
+          lang: 'python',
+          code: `# Bug discussion: Mutable default argument shares state across calls
+def enqueue_task(task, queue=[]):
+    queue.append(task)
+    return queue
+
+def enqueue_task_safe(task, queue=None):
+    if queue is None:
+        queue = []
+    queue.append(task)
+    return queue
+
+print("Buggy:", enqueue_task("build"))
+print("Buggy:", enqueue_task("deploy"))`
+        },
+        sqlQuery: {
+          filename: 'orders_report.sql',
+          lang: 'sql',
+          code: `SELECT
+  u.id,
+  u.name,
+  COUNT(o.id) AS total_orders,
+  SUM(o.amount_cents) / 100.0 AS revenue_usd
+FROM users u
+LEFT JOIN orders o
+  ON o.user_id = u.id
+  AND o.created_at >= NOW() - INTERVAL '30 days'
+WHERE u.active = TRUE
+GROUP BY u.id, u.name
+ORDER BY revenue_usd DESC
+LIMIT 25;`
+        }
+      };
+
+      const AVATAR_COLORS = [
+        'from-emerald-500 to-teal-600',
+        'from-violet-500 to-purple-600',
+        'from-amber-500 to-orange-600',
+        'from-rose-500 to-pink-600',
+        'from-cyan-500 to-blue-600',
+      ];
+
+      const DEMO_PEERS = [
+        { id: 'p-priya', name: 'Priya Nair', role: 'Backend Engineer', initials: 'PN', color: AVATAR_COLORS[0], isLocal: false, micOn: true, camOn: true, handRaised: false, speaking: true },
+        { id: 'p-rohan', name: 'Rohan Verma', role: 'Frontend Engineer', initials: 'RV', color: AVATAR_COLORS[1], isLocal: false, micOn: false, camOn: true, handRaised: true, speaking: false },
+        { id: 'p-maya', name: 'Maya Chen', role: 'DevOps / SRE', initials: 'MC', color: AVATAR_COLORS[2], isLocal: false, micOn: true, camOn: false, handRaised: false, speaking: false },
+      ];
+
+      const state = {
+        inCall: false,
+        connMode: 'live', // 'live' | 'demo'
+        roomCode: 'dev-sync-482',
+        displayName: 'Aarav Sharma',
+        micOn: true,
+        camOn: true,
+        handRaised: false,
+        ccOn: false,
+        sharingScreen: false,
+        layout: 'grid',
+        stage: 'grid',
+        startMode: 'grid',
+        activeDrawer: null,
+        pinnedId: null,
+        callStartMs: null,
+        callDurationSec: 0,
+        localStream: null,
+        screenStream: null,
+        hasRealAV: false,
+        speechRec: null,
+        unreadChat: false,
+        issueFilter: 'all',
+        // PeerJS runtime
+        peer: null,
+        myPeerId: null,
+        hostPeerId: null,
+        isHost: false,
+        dataConns: new Map(),   // peerId -> DataConnection
+        mediaCalls: new Map(),  // peerId -> MediaConnection
+        remoteStreams: new Map(), // peerId -> MediaStream
+        // Room data
+        participants: [],
+        messages: [],
+        issues: [],
+        codeComments: [],
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function getInitials(name) {
+        return (name || 'U').trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() || '').join('') || 'U';
+      }
+
+      function sanitizeRoomCode(raw) {
+        return (raw || 'dev-sync-482').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40) || 'dev-sync-482';
+      }
+
+      function getShareableLink(code) {
+        try {
+          const u = new URL(window.location.href);
+          if (u.protocol.startsWith('http')) {
+            u.searchParams.set('room', sanitizeRoomCode(code));
+            return u.toString();
+          }
+        } catch (e) {}
+        return sanitizeRoomCode(code);
+      }
+
+      function nowTimeShort() {
+        return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+
+      function formatDuration(sec) {
+        return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function copyText(text, successMsg = 'Copied to clipboard') {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
+        } else {
+          fallbackCopy(text, successMsg);
+        }
+      }
+
+      function fallbackCopy(text, successMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); showToast(successMsg); }
+        catch (e) { showToast('Copy failed — select manually', 'warn'); }
+        document.body.removeChild(ta);
+      }
+
+      function showToast(msg, type = 'info') {
+        const container = $('toast-container');
+        const div = document.createElement('div');
+        const borderClass = type === 'warn' ? 'border-amber-500/40 text-amber-100' : type === 'error' ? 'border-red-500/40 text-red-100' : 'border-meet-border text-white';
+        div.className = `toast-item pointer-events-auto px-3.5 py-2.5 rounded-xl bg-meet-surface/95 backdrop-blur-md border ${borderClass} shadow-xl text-xs font-medium flex items-center gap-2`;
+        div.textContent = msg;
+        container.appendChild(div);
+        setTimeout(() => {
+          div.style.opacity = '0';
+          div.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => div.remove(), 260);
+        }, 3000);
+      }
+
+      function generateRoomCode() {
+        const chars = 'abcdefghijklmnopqrstuvwxyz';
+        const seg = (n) => Array.from({ length: n }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+        return `${seg(3)}-${seg(4)}-${seg(3)}`;
+      }
+
+      function refreshIcons() {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+      }
+
+      function setNetStatus(text, tone = 'amber') {
+        const pill = $('net-status-pill');
+        const label = $('net-status-text');
+        if (!pill || !label) return;
+        label.textContent = text;
+        $('info-peer-status').textContent = text;
+        const map = {
+          green: 'hidden md:inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30',
+          amber: 'hidden md:inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-500/30',
+          red: 'hidden md:inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-200 border border-red-500/30',
+          blue: 'hidden md:inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-blue-500/15 text-meet-blue border border-blue-500/30',
+        };
+        pill.className = map[tone] || map.amber;
+      }
+
+      // ---------- Read URL ?room= and saved name ----------
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const urlRoom = params.get('room');
+        if (urlRoom) {
+          $('room-code-input').value = sanitizeRoomCode(urlRoom);
+          state.roomCode = sanitizeRoomCode(urlRoom);
+        }
+        const savedName = localStorage.getItem('devmeet_display_name');
+        if (savedName) {
+          $('display-name-input').value = savedName;
+          state.displayName = savedName;
+          $('lobby-badge-name').textContent = savedName;
+          $('lobby-initials').textContent = getInitials(savedName);
+        }
+      } catch (e) {}
+
+      // ---------- Clocks & Timers ----------
+      let callTimerInterval = null;
+      let simSpeakerInterval = null;
+      let simCaptionInterval = null;
+
+      function updateClocks() {
+        const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        if ($('lobby-clock')) $('lobby-clock').textContent = t;
+        if ($('bottom-clock')) $('bottom-clock').textContent = t;
+      }
+      updateClocks();
+      setInterval(updateClocks, 15000);
+
+      // ---------- Media (Real Camera / Mic / Screen Share) ----------
+      let audioAnalyser = null;
+      let audioCtx = null;
+      let audioMonitorRaf = null;
+
+      async function requestRealAV(silentOnFail = false) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          if (!silentOnFail) showToast('Browser media API unavailable — joining in avatar/data mode', 'warn');
+          $('lobby-media-note').classList.remove('hidden');
+          return false;
+        }
+        try {
+          if (state.localStream) {
+            state.localStream.getTracks().forEach(t => t.stop());
+          }
+          const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+          state.localStream = stream;
+          state.hasRealAV = true;
+          syncLocalMediaTracks();
+          setupAudioMonitor(stream);
+          $('lobby-media-note').classList.add('hidden');
+          $('info-cam-state').textContent = 'Live camera connected';
+          $('info-mic-state').textContent = 'Live microphone connected';
+          if (!silentOnFail) showToast('Camera & microphone connected');
+          // If already in a live call, call any connected peers that don't have our media yet
+          if (state.inCall && state.connMode === 'live') {
+            state.dataConns.forEach((_, peerId) => callPeerMedia(peerId));
+          }
+          renderMediaUI();
+          return true;
+        } catch (err) {
+          state.hasRealAV = false;
+          $('lobby-media-note').classList.remove('hidden');
+          $('info-cam-state').textContent = 'Unavailable / blocked (avatar mode)';
+          $('info-mic-state').textContent = 'Unavailable / blocked';
+          if (!silentOnFail) showToast('Camera/mic blocked — you can still join & collaborate', 'warn');
+          renderMediaUI();
+          return false;
+        }
+      }
+
+      function setupAudioMonitor(stream) {
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+          if (audioCtx) audioCtx.close().catch(() => {});
+          audioCtx = new AudioContextClass();
+          const source = audioCtx.createMediaStreamSource(stream);
+          audioAnalyser = audioCtx.createAnalyser();
+          audioAnalyser.fftSize = 256;
+          source.connect(audioAnalyser);
+          const data = new Uint8Array(audioAnalyser.frequencyBinCount);
+          if (audioMonitorRaf) cancelAnimationFrame(audioMonitorRaf);
+          const loop = () => {
+            if (!state.micOn || !audioAnalyser) {
+              setLocalSpeaking(false);
+            } else {
+              audioAnalyser.getByteFrequencyData(data);
+              const avg = data.reduce((a, b) => a + b, 0) / data.length;
+              setLocalSpeaking(avg > 20);
+            }
+            audioMonitorRaf = requestAnimationFrame(loop);
+          };
+          loop();
+        } catch (e) {}
+      }
+
+      function setLocalSpeaking(isSpeaking) {
+        const me = state.participants.find(p => p.isLocal);
+        if (!me || me.speaking === isSpeaking) return;
+        me.speaking = isSpeaking;
+        const eq = $('lobby-mic-eq');
+        if (eq) eq.classList.toggle('eq-active', isSpeaking);
+        const tile = document.querySelector('[data-tile-id="local"]');
+        if (tile) tile.classList.toggle('speaking-ring', isSpeaking && state.micOn);
+        broadcast({ type: 'presence', micOn: state.micOn, camOn: state.camOn, handRaised: state.handRaised, speaking: isSpeaking });
+      }
+
+      function syncLocalMediaTracks() {
+        const me = state.participants.find(p => p.isLocal);
+        if (me) {
+          me.micOn = state.micOn;
+          me.camOn = state.camOn;
+          me.handRaised = state.handRaised;
+        }
+        if (state.localStream) {
+          state.localStream.getAudioTracks().forEach(t => { t.enabled = state.micOn; });
+          state.localStream.getVideoTracks().forEach(t => { t.enabled = state.camOn; });
+        }
+      }
+
+      async function toggleScreenShare() {
+        if (state.sharingScreen) {
+          stopScreenShare();
+          return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+          showToast('Screen sharing is not supported in this browser view', 'warn');
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+          state.screenStream = stream;
+          state.sharingScreen = true;
+          $('screen-share-video').srcObject = stream;
+          $('shared-screen-container').classList.remove('hidden');
+          $('screen-share-banner').classList.remove('hidden');
+          setStage('grid');
+          // Swap outgoing video track in active WebRTC calls so friends see the screen
+          const screenTrack = stream.getVideoTracks()[0];
+          state.mediaCalls.forEach(call => {
+            const pc = call.peerConnection;
+            if (!pc) return;
+            const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+            if (sender) sender.replaceTrack(screenTrack).catch(() => {});
+          });
+          screenTrack.addEventListener('ended', stopScreenShare);
+          showToast('Presenting screen to room');
+          renderMediaUI();
+        } catch (err) {
+          showToast('Screen sharing cancelled or unavailable', 'warn');
+        }
+      }
+
+      function stopScreenShare() {
+        if (state.screenStream) {
+          state.screenStream.getTracks().forEach(t => t.stop());
+          state.screenStream = null;
+        }
+        state.sharingScreen = false;
+        $('screen-share-video').srcObject = null;
+        $('shared-screen-container').classList.add('hidden');
+        $('screen-share-banner').classList.add('hidden');
+        // Restore camera video track to peers
+        const camTrack = state.localStream?.getVideoTracks()[0];
+        if (camTrack) {
+          state.mediaCalls.forEach(call => {
+            const pc = call.peerConnection;
+            if (!pc) return;
+            const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+            if (sender) sender.replaceTrack(camTrack).catch(() => {});
+          });
+        }
+        renderMediaUI();
+      }
+
+      // ---------- PEERJS REAL-TIME NETWORKING ----------
+      function destroyPeer() {
+        state.dataConns.forEach(c => { try { c.close(); } catch (e) {} });
+        state.mediaCalls.forEach(c => { try { c.close(); } catch (e) {} });
+        state.dataConns.clear();
+        state.mediaCalls.clear();
+        state.remoteStreams.clear();
+        if (state.peer) {
+          try { state.peer.destroy(); } catch (e) {}
+          state.peer = null;
+        }
+        state.myPeerId = null;
+        state.isHost = false;
+      }
+
+      function getPeerConfig() {
+        return {
+          debug: 1,
+          config: {
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' },
+              { urls: 'stun:stun1.l.google.com:19302' },
+              { urls: 'stun:stun2.l.google.com:19302' },
+            ]
+          }
+        };
+      }
+
+      function startPeerSession(roomCode) {
+        if (typeof Peer === 'undefined') {
+          setNetStatus('PeerJS CDN blocked — offline mode', 'red');
+          showToast('Could not load PeerJS signaling library', 'error');
+          return;
+        }
+        destroyPeer();
+        const hostId = `devmeet-host-${sanitizeRoomCode(roomCode)}`;
+        state.hostPeerId = hostId;
+        setNetStatus('Connecting to room…', 'amber');
+
+        // Try claiming the host ID first so the first person in a room hosts it automatically
+        const hostAttempt = new Peer(hostId, getPeerConfig());
+
+        hostAttempt.on('open', (id) => {
+          state.peer = hostAttempt;
+          state.myPeerId = id;
+          state.isHost = true;
+          setNetStatus('Live · Host (0 friends)', 'green');
+          showToast(`Hosting live room "${roomCode}". Share the invite link!`);
+          wirePeerEvents(hostAttempt);
+        });
+
+        hostAttempt.on('error', (err) => {
+          if (err.type === 'unavailable-id') {
+            // Room already exists — join as guest!
+            try { hostAttempt.destroy(); } catch (e) {}
+            joinAsGuest(hostId);
+          } else {
+            setNetStatus(`Signaling error: ${err.type}`, 'red');
+            showToast(`Connection issue (${err.type})`, 'warn');
+          }
+        });
+      }
+
+      function joinAsGuest(hostId) {
+        const guestPeer = new Peer(undefined, getPeerConfig());
+        state.peer = guestPeer;
+        state.isHost = false;
+
+        guestPeer.on('open', (id) => {
+          state.myPeerId = id;
+          wirePeerEvents(guestPeer);
+          setNetStatus('Joining host…', 'amber');
+          connectToPeer(hostId, true);
+        });
+
+        guestPeer.on('error', (err) => {
+          setNetStatus(`Peer error: ${err.type}`, 'red');
+          if (err.type === 'peer-unavailable') {
+            showToast('Host left — try rejoining to become host', 'warn');
+          }
+        });
+      }
+
+      function wirePeerEvents(peer) {
+        peer.on('connection', (conn) => {
+          setupDataConnection(conn);
+        });
+
+        peer.on('call', (call) => {
+          // Answer incoming WebRTC media call
+          const answerStream = state.sharingScreen && state.screenStream ? state.screenStream : state.localStream;
+          call.answer(answerStream || undefined);
+          setupMediaCall(call);
+        });
+
+        peer.on('disconnected', () => {
+          setNetStatus('Reconnecting…', 'amber');
+          try { peer.reconnect(); } catch (e) {}
+        });
+      }
+
+      function connectToPeer(remoteId, isDialingHost = false) {
+        if (!state.peer || !remoteId || remoteId === state.myPeerId || state.dataConns.has(remoteId)) return;
+        const conn = state.peer.connect(remoteId, { reliable: true });
+        setupDataConnection(conn, isDialingHost);
+      }
+
+      function setupDataConnection(conn, dialedHost = false) {
+        const remoteId = conn.peer;
+
+        conn.on('open', () => {
+          state.dataConns.set(remoteId, conn);
+          // Introduce ourselves
+          conn.send({
+            type: 'hello',
+            peerId: state.myPeerId,
+            name: state.displayName,
+            initials: getInitials(state.displayName),
+            micOn: state.micOn,
+            camOn: state.camOn,
+            handRaised: state.handRaised,
+          });
+
+          // Initiate audio/video call toward this peer if we have local media
+          if (state.localStream) {
+            callPeerMedia(remoteId);
+          }
+
+          // If we are the host, send full room state & peer roster to the newcomer
+          if (state.isHost) {
+            const otherPeerIds = Array.from(state.dataConns.keys()).filter(id => id !== remoteId);
+            conn.send({
+              type: 'sync-init',
+              peers: otherPeerIds,
+              strokes: wb.strokes,
+              stickies: wb.stickies,
+              bgClass: wb.bgClass,
+              code: $('code-textarea').value,
+              lang: $('code-lang-select').value,
+              filename: $('code-filename').textContent,
+              messages: state.messages,
+              issues: state.issues,
+              codeComments: state.codeComments,
+            });
+          }
+          updateConnectedCountBadge();
+        });
+
+        conn.on('data', (msg) => handlePeerData(remoteId, msg));
+
+        const handleClose = () => {
+          state.dataConns.delete(remoteId);
+          const mc = state.mediaCalls.get(remoteId);
+          if (mc) { try { mc.close(); } catch (e) {} state.mediaCalls.delete(remoteId); }
+          state.remoteStreams.delete(remoteId);
+          const idx = state.participants.findIndex(p => p.id === remoteId);
+          if (idx !== -1) {
+            const leftName = state.participants[idx].name;
+            state.participants.splice(idx, 1);
+            showToast(`${leftName} left the meeting`);
+          }
+          updateConnectedCountBadge();
+          renderVideoGrid();
+          renderPipStrip();
+          renderPeopleList();
+        };
+
+        conn.on('close', handleClose);
+        conn.on('error', () => {
+          if (dialedHost) showToast('Unable to reach room host directly', 'warn');
+        });
+      }
+
+      function callPeerMedia(remoteId) {
+        if (!state.peer || !state.localStream || state.mediaCalls.has(remoteId)) return;
+        const stream = state.sharingScreen && state.screenStream ? state.screenStream : state.localStream;
+        const call = state.peer.call(remoteId, stream);
+        if (call) setupMediaCall(call);
+      }
+
+      function setupMediaCall(call) {
+        const remoteId = call.peer;
+        state.mediaCalls.set(remoteId, call);
+        call.on('stream', (remoteStream) => {
+          state.remoteStreams.set(remoteId, remoteStream);
+          renderVideoGrid();
+          renderPipStrip();
+          attachAllVideoStreams();
+        });
+        call.on('close', () => {
+          state.mediaCalls.delete(remoteId);
+          state.remoteStreams.delete(remoteId);
+          renderVideoGrid();
+          renderPipStrip();
+        });
+      }
+
+      function broadcast(payload) {
+        if (state.connMode !== 'live') return;
+        state.dataConns.forEach(conn => {
+          if (conn && conn.open) {
+            try { conn.send(payload); } catch (e) {}
+          }
+        });
+      }
+
+      function updateConnectedCountBadge() {
+        if (state.connMode === 'demo') {
+          setNetStatus('Solo Demo Mode', 'blue');
+          return;
+        }
+        const n = state.dataConns.size;
+        const role = state.isHost ? 'Host' : 'Joined';
+        setNetStatus(`Live · ${role} (${n} peer${n === 1 ? '' : 's'})`, n > 0 ? 'green' : 'blue');
+      }
+
+      function handlePeerData(fromId, msg) {
+        if (!msg || typeof msg !== 'object') return;
+        switch (msg.type) {
+          case 'hello': {
+            let p = state.participants.find(x => x.id === fromId);
+            if (!p) {
+              p = {
+                id: fromId,
+                name: msg.name || 'Teammate',
+                role: 'Connected via WebRTC',
+                initials: msg.initials || getInitials(msg.name),
+                color: AVATAR_COLORS[state.participants.length % AVATAR_COLORS.length],
+                isLocal: false,
+                micOn: !!msg.micOn,
+                camOn: !!msg.camOn,
+                handRaised: !!msg.handRaised,
+                speaking: false,
+              };
+              state.participants.push(p);
+              showToast(`${p.name} joined the room`);
+            } else {
+              p.name = msg.name || p.name;
+              p.initials = msg.initials || p.initials;
+              p.micOn = !!msg.micOn;
+              p.camOn = !!msg.camOn;
+              p.handRaised = !!msg.handRaised;
+            }
+            updateConnectedCountBadge();
+            renderVideoGrid();
+            renderPipStrip();
+            renderPeopleList();
+            refreshIcons();
+            break;
+          }
+          case 'sync-init': {
+            // Connect to other existing peers in the mesh
+            if (Array.isArray(msg.peers)) {
+              msg.peers.forEach(pid => connectToPeer(pid, false));
+            }
+            if (Array.isArray(msg.strokes)) {
+              wb.strokes = msg.strokes;
+              redrawWhiteboard();
+            }
+            if (Array.isArray(msg.stickies)) {
+              wb.stickies = msg.stickies;
+              renderStickies();
+            }
+            if (msg.bgClass) {
+              const container = $('wb-container');
+              container.classList.remove(wb.bgClass);
+              wb.bgClass = msg.bgClass;
+              container.classList.add(wb.bgClass);
+              $('wb-bg-select').value = wb.bgClass;
+            }
+            if (typeof msg.code === 'string') {
+              $('code-textarea').value = msg.code;
+              if (msg.lang) $('code-lang-select').value = msg.lang;
+              if (msg.filename) $('code-filename').textContent = msg.filename;
+              updateLineNumbers();
+            }
+            if (Array.isArray(msg.messages)) { state.messages = msg.messages; renderChatMessages(); }
+            if (Array.isArray(msg.issues)) { state.issues = msg.issues; renderIssuesList(); }
+            if (Array.isArray(msg.codeComments)) { state.codeComments = msg.codeComments; renderCodeComments(); }
+            break;
+          }
+          case 'presence': {
+            const p = state.participants.find(x => x.id === fromId);
+            if (!p) break;
+            if (typeof msg.micOn === 'boolean') p.micOn = msg.micOn;
+            if (typeof msg.camOn === 'boolean') p.camOn = msg.camOn;
+            if (typeof msg.handRaised === 'boolean') p.handRaised = msg.handRaised;
+            if (typeof msg.speaking === 'boolean') p.speaking = msg.speaking;
+            renderVideoGrid();
+            renderPipStrip();
+            renderPeopleList();
+            break;
+          }
+          case 'chat': {
+            addChatMessageLocal(msg.sender, msg.text, msg.time, msg.id);
+            break;
+          }
+          case 'reaction': {
+            spawnReaction(msg.emoji);
+            break;
+          }
+          case 'wb-stroke': {
+            if (msg.stroke) {
+              wb.strokes.push(msg.stroke);
+              redrawWhiteboard();
+            }
+            break;
+          }
+          case 'wb-full': {
+            if (Array.isArray(msg.strokes)) {
+              wb.strokes = msg.strokes;
+              redrawWhiteboard();
+            }
+            break;
+          }
+          case 'wb-bg': {
+            const container = $('wb-container');
+            container.classList.remove(wb.bgClass);
+            wb.bgClass = msg.bgClass;
+            container.classList.add(wb.bgClass);
+            $('wb-bg-select').value = wb.bgClass;
+            break;
+          }
+          case 'wb-stickies': {
+            if (Array.isArray(msg.stickies)) {
+              wb.stickies = msg.stickies;
+              renderStickies();
+            }
+            break;
+          }
+          case 'code-update': {
+            if (typeof msg.code === 'string') {
+              const ta = $('code-textarea');
+              const s = ta.selectionStart, e = ta.selectionEnd;
+              ta.value = msg.code;
+              try { ta.setSelectionRange(s, e); } catch (err) {}
+            }
+            if (msg.lang) $('code-lang-select').value = msg.lang;
+            if (msg.filename) $('code-filename').textContent = msg.filename;
+            if (msg.author) $('code-editor-author').textContent = `Last edit by ${msg.author}`;
+            updateLineNumbers();
+            break;
+          }
+          case 'code-comments': {
+            if (Array.isArray(msg.codeComments)) {
+              state.codeComments = msg.codeComments;
+              renderCodeComments();
+            }
+            break;
+          }
+          case 'issues-sync': {
+            if (Array.isArray(msg.issues)) {
+              state.issues = msg.issues;
+              renderIssuesList();
+            }
+            break;
+          }
+        }
+      }
+
+      function renderMediaUI() {
+        syncLocalMediaTracks();
+        const lobbyVideo = $('lobby-video');
+        const lobbyFallback = $('lobby-avatar-fallback');
+        if (state.localStream && state.camOn) {
+          if (lobbyVideo.srcObject !== state.localStream) lobbyVideo.srcObject = state.localStream;
+          lobbyVideo.classList.remove('hidden');
+          lobbyFallback.classList.add('hidden');
+        } else {
+          lobbyVideo.classList.add('hidden');
+          lobbyFallback.classList.remove('hidden');
+          $('lobby-cam-status').textContent = state.camOn ? 'Camera ready (click Enable Devices for webcam)' : 'Camera is off';
+        }
+
+        const applyBtnState = (btn, on, onIcon, offIcon) => {
+          if (!btn) return;
+          btn.innerHTML = `<i data-lucide="${on ? onIcon : offIcon}" class="w-5 h-5"></i>`;
+          btn.className = !on
+            ? 'ctrl-btn w-11 h-11 bg-meet-red hover:bg-red-600 text-white'
+            : 'ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white';
+        };
+
+        applyBtnState($('lobby-mic-btn'), state.micOn, 'mic', 'mic-off');
+        applyBtnState($('lobby-cam-btn'), state.camOn, 'video', 'video-off');
+        applyBtnState($('ctrl-mic-btn'), state.micOn, 'mic', 'mic-off');
+        applyBtnState($('ctrl-cam-btn'), state.camOn, 'video', 'video-off');
+        ['lobby-mic-btn', 'lobby-cam-btn'].forEach(id => {
+          $(id).classList.replace('w-11', 'w-12');
+          $(id).classList.replace('h-11', 'h-12');
+        });
+
+        $('ctrl-hand-btn').className = state.handRaised
+          ? 'ctrl-btn w-11 h-11 bg-meet-blue text-meet-bg hover:bg-blue-300'
+          : 'ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white';
+        $('ctrl-share-btn').className = state.sharingScreen
+          ? 'ctrl-btn w-11 h-11 bg-meet-blue text-meet-bg hover:bg-blue-300'
+          : 'ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white';
+        $('ctrl-cc-btn').className = state.ccOn
+          ? 'ctrl-btn w-11 h-11 bg-meet-blue text-meet-bg hover:bg-blue-300 hidden sm:inline-flex'
+          : 'ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white hidden sm:inline-flex';
+        $('ctrl-wb-btn').className = state.stage === 'whiteboard'
+          ? 'ctrl-btn w-11 h-11 bg-meet-blue text-meet-bg hover:bg-blue-300'
+          : 'ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white';
+        $('ctrl-code-btn').className = state.stage === 'code'
+          ? 'ctrl-btn w-11 h-11 bg-meet-blue text-meet-bg hover:bg-blue-300'
+          : 'ctrl-btn w-11 h-11 bg-meet-card hover:bg-meet-hover text-white';
+
+        if (state.inCall) {
+          broadcast({ type: 'presence', micOn: state.micOn, camOn: state.camOn, handRaised: state.handRaised });
+          renderVideoGrid();
+          renderPipStrip();
+          renderPeopleList();
+        }
+        refreshIcons();
+      }
+
+      // ---------- Video Tiles & Grid ----------
+      function buildTileHTML(p, compact = false) {
+        const isPinned = state.pinnedId === p.id;
+        const ringClass = p.speaking && p.micOn ? 'speaking-ring' : 'border border-meet-border/70';
+        const avatarSize = compact ? 'w-10 h-10 text-sm' : 'w-20 h-20 sm:w-24 sm:h-24 text-2xl sm:text-3xl';
+        const hasRemoteStream = !p.isLocal && state.remoteStreams.has(p.id);
+        const showVideo = (p.isLocal && state.localStream && p.camOn) || hasRemoteStream;
+
+        return `
+          <div data-tile-id="${escapeHtml(p.id)}" class="relative w-full h-full rounded-2xl bg-meet-surface overflow-hidden flex items-center justify-center ${ringClass} group transition-shadow">
+            ${showVideo
+              ? `<video data-peer-video="${escapeHtml(p.id)}" autoplay ${p.isLocal ? 'muted' : ''} playsinline class="w-full h-full object-cover ${p.isLocal ? 'mirror-video' : ''}"></video>`
+              : `<div class="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-[#20232a] to-[#15171c]">
+                   <div class="${avatarSize} rounded-full bg-gradient-to-br ${p.color} flex items-center justify-center font-bold text-white shadow-xl">${escapeHtml(p.initials)}</div>
+                   ${!compact ? `<span class="mt-2.5 text-xs text-gray-400">${p.camOn ? escapeHtml(p.role) : 'Camera off'}</span>` : ''}
+                 </div>`
+            }
+            ${p.handRaised ? `
+              <div class="absolute top-2.5 left-2.5 px-2 py-1 rounded-full bg-amber-400 text-black text-[11px] font-semibold flex items-center gap-1 shadow-lg">
+                <span>✋</span> ${!compact ? 'Hand raised' : ''}
+              </div>` : ''}
+            ${!compact ? `
+              <button data-pin-id="${escapeHtml(p.id)}" class="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-black/55 hover:bg-black/80 text-white opacity-0 group-hover:opacity-100 transition" title="${isPinned ? 'Unpin' : 'Pin to stage'}">
+                <i data-lucide="${isPinned ? 'pin-off' : 'pin'}" class="w-3.5 h-3.5"></i>
+              </button>` : ''}
+            <div class="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-2 pointer-events-none">
+              <div class="px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-sm text-[11px] sm:text-xs font-medium text-white truncate flex items-center gap-1.5">
+                ${p.micOn
+                  ? `<i data-lucide="mic" class="w-3 h-3 text-emerald-400 shrink-0"></i>`
+                  : `<i data-lucide="mic-off" class="w-3 h-3 text-red-400 shrink-0"></i>`}
+                <span class="truncate">${escapeHtml(p.name)}${p.isLocal ? ' (You)' : ''}</span>
+              </div>
+              ${p.speaking && p.micOn && !compact ? `
+                <span class="px-2 py-1 rounded-lg bg-black/60 eq-active flex items-end gap-[2px] h-6">
+                  <span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span>
+                </span>` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      function attachAllVideoStreams() {
+        document.querySelectorAll('video[data-peer-video]').forEach(v => {
+          const pid = v.dataset.peerVideo;
+          const stream = pid === 'local' ? state.localStream : state.remoteStreams.get(pid);
+          if (stream && v.srcObject !== stream) {
+            v.srcObject = stream;
+          }
+        });
+      }
+
+      function renderVideoGrid() {
+        const grid = $('video-grid');
+        if (!grid) return;
+        const count = state.participants.length;
+
+        if (state.sharingScreen) {
+          grid.className = 'h-28 shrink-0 grid grid-cols-2 sm:grid-cols-4 gap-2';
+        } else if ((state.layout === 'spotlight' || state.pinnedId) && count > 1) {
+          const ordered = [...state.participants].sort((a, b) => {
+            if (a.id === state.pinnedId) return -1;
+            if (b.id === state.pinnedId) return 1;
+            return (b.speaking ? 1 : 0) - (a.speaking ? 1 : 0);
+          });
+          const main = ordered[0];
+          const others = ordered.slice(1);
+          grid.className = 'flex-1 min-h-0 flex flex-col lg:flex-row gap-2 sm:gap-3';
+          grid.innerHTML = `
+            <div class="flex-1 min-h-[200px]">${buildTileHTML(main, false)}</div>
+            <div class="h-28 lg:h-full lg:w-60 shrink-0 grid grid-cols-3 lg:grid-cols-1 gap-2">${others.map(p => buildTileHTML(p, false)).join('')}</div>
+          `;
+          attachAllVideoStreams();
+          bindPinButtons();
+          return;
+        } else if (count === 1) {
+          grid.className = 'flex-1 min-h-0 grid grid-cols-1 gap-3';
+        } else {
+          grid.className = 'flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 auto-rows-fr';
+        }
+
+        grid.innerHTML = state.participants.map(p => buildTileHTML(p, state.sharingScreen)).join('');
+        attachAllVideoStreams();
+        bindPinButtons();
+      }
+
+      function bindPinButtons() {
+        document.querySelectorAll('[data-pin-id]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const id = btn.dataset.pinId;
+            state.pinnedId = state.pinnedId === id ? null : id;
+            renderVideoGrid();
+            refreshIcons();
+          });
+        });
+      }
+
+      function renderPipStrip() {
+        const strip = $('pip-strip');
+        if (!strip) return;
+        if (state.stage === 'grid') { strip.classList.add('hidden'); return; }
+        strip.classList.remove('hidden');
+        strip.innerHTML = state.participants.map(p => `<div class="w-40 sm:w-44 h-full shrink-0">${buildTileHTML(p, true)}</div>`).join('');
+        attachAllVideoStreams();
+      }
+
+      function setStage(mode) {
+        state.stage = mode;
+        $('stage-grid').classList.toggle('hidden', mode !== 'grid');
+        $('stage-whiteboard').classList.toggle('hidden', mode !== 'whiteboard');
+        $('stage-code').classList.toggle('hidden', mode !== 'code');
+        document.querySelectorAll('.stage-pill').forEach(pill => {
+          const active = pill.dataset.stage === mode;
+          pill.className = active
+            ? 'stage-pill px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 bg-meet-blue text-meet-bg transition'
+            : 'stage-pill px-3 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 text-gray-300 hover:text-white hover:bg-meet-hover transition';
+        });
+        if (mode === 'whiteboard') {
+          requestAnimationFrame(() => { resizeWhiteboardCanvas(); redrawWhiteboard(); });
+        } else if (mode === 'code') {
+          updateLineNumbers();
+        }
+        renderPipStrip();
+        renderMediaUI();
+      }
+
+      // ---------- Right Drawer ----------
+      const DRAWER_TITLES = { people: 'People', chat: 'In-call messages', issues: 'Problems & Q&A', info: 'Meeting details' };
+
+      function toggleDrawer(name) {
+        if (state.activeDrawer === name || name === null) {
+          state.activeDrawer = null;
+          $('side-drawer').classList.add('hidden');
+        } else {
+          state.activeDrawer = name;
+          $('side-drawer').classList.remove('hidden');
+          $('drawer-title').textContent = DRAWER_TITLES[name] || '';
+          ['people', 'chat', 'issues', 'info'].forEach(p => $(`panel-${p}`).classList.toggle('hidden', p !== name));
+          if (name === 'chat') { state.unreadChat = false; $('badge-chat').classList.add('hidden'); scrollChatBottom(); }
+          if (name === 'people') renderPeopleList();
+          if (name === 'issues') renderIssuesList();
+        }
+        document.querySelectorAll('.drawer-btn').forEach(b => {
+          const active = b.dataset.drawer === state.activeDrawer;
+          b.classList.toggle('bg-blue-500/20', active);
+          b.classList.toggle('text-meet-blue', active);
+        });
+        if (state.stage === 'whiteboard') setTimeout(() => { resizeWhiteboardCanvas(); redrawWhiteboard(); }, 60);
+      }
+
+      function renderPeopleList() {
+        const q = ($('people-search-input')?.value || '').toLowerCase();
+        const filtered = state.participants.filter(p => p.name.toLowerCase().includes(q) || p.role.toLowerCase().includes(q));
+        $('badge-people').textContent = state.participants.length;
+        $('people-list').innerHTML = filtered.map(p => `
+          <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-meet-bg/60 border border-meet-border/40">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-full bg-gradient-to-br ${p.color} flex items-center justify-center text-xs font-bold text-white shrink-0">${escapeHtml(p.initials)}</div>
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-white truncate">${escapeHtml(p.name)}${p.isLocal ? ' (You)' : ''}</div>
+                <div class="text-[11px] text-gray-400 truncate">${escapeHtml(p.role)}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              ${p.handRaised ? '<span class="text-xs" title="Hand raised">✋</span>' : ''}
+              <i data-lucide="${p.micOn ? 'mic' : 'mic-off'}" class="w-3.5 h-3.5 ${p.micOn ? 'text-emerald-400' : 'text-red-400'}"></i>
+            </div>
+          </div>
+        `).join('');
+        refreshIcons();
+      }
+
+      // ---------- Chat ----------
+      function formatChatText(raw) {
+        const escaped = escapeHtml(raw);
+        return escaped.replace(/```([\s\S]*?)```/g, (_, code) =>
+          `<pre class="mt-1.5 p-2 rounded-lg bg-[#0d1117] border border-meet-border font-mono text-[11px] text-blue-200 overflow-x-auto whitespace-pre">${code.trim()}</pre>`
+        ).replace(/\n/g, '<br>');
+      }
+
+      function renderChatMessages() {
+        const box = $('chat-messages');
+        box.innerHTML = state.messages.length ? state.messages.map(m => `
+          <div class="space-y-1">
+            <div class="flex items-center gap-2 text-[11px]">
+              <span class="font-semibold text-white">${escapeHtml(m.sender)}</span>
+              <span class="text-gray-500">${escapeHtml(m.time)}</span>
+            </div>
+            <div class="text-xs text-gray-200 bg-meet-bg/70 border border-meet-border/40 rounded-xl px-3 py-2 leading-relaxed break-words">${formatChatText(m.text)}</div>
+          </div>
+        `).join('') : `<div class="text-center text-xs text-gray-500 py-8">No messages yet. Say hi to your team!</div>`;
+        scrollChatBottom();
+      }
+
+      function scrollChatBottom() {
+        const box = $('chat-messages');
+        if (box) box.scrollTop = box.scrollHeight;
+      }
+
+      function addChatMessageLocal(sender, text, time = nowTimeShort(), id = 'm-' + Date.now()) {
+        state.messages.push({ id, sender, time, text });
+        renderChatMessages();
+        if (state.activeDrawer !== 'chat') {
+          state.unreadChat = true;
+          $('badge-chat').classList.remove('hidden');
+        }
+      }
+
+      function sendChatMessage(text) {
+        const msg = { id: 'm-' + Date.now(), sender: state.displayName, time: nowTimeShort(), text };
+        addChatMessageLocal(msg.sender, msg.text, msg.time, msg.id);
+        broadcast({ type: 'chat', ...msg });
+      }
+
+      // ---------- Issues ----------
+      function renderIssuesList() {
+        const openCount = state.issues.filter(i => i.status === 'open').length;
+        $('badge-issues').textContent = openCount;
+        $('badge-issues').classList.toggle('hidden', openCount === 0);
+        const filtered = state.issues.filter(i => state.issueFilter === 'all' || i.status === state.issueFilter);
+        $('issues-count-label').textContent = `${filtered.length} item${filtered.length === 1 ? '' : 's'}`;
+        const tagColors = {
+          Bug: 'bg-red-500/15 text-red-300 border-red-500/30',
+          Performance: 'bg-amber-500/15 text-amber-200 border-amber-500/30',
+          Architecture: 'bg-violet-500/15 text-violet-200 border-violet-500/30',
+          Question: 'bg-blue-500/15 text-blue-200 border-blue-500/30',
+        };
+        $('issues-list').innerHTML = filtered.length ? filtered.map(issue => `
+          <div class="p-3 rounded-xl bg-meet-bg/70 border border-meet-border/60 space-y-2 ${issue.status === 'resolved' ? 'opacity-65' : ''}">
+            <div class="flex items-start justify-between gap-2">
+              <span class="text-xs font-medium text-white leading-snug ${issue.status === 'resolved' ? 'line-through text-gray-400' : ''}">${escapeHtml(issue.title)}</span>
+              <span class="shrink-0 text-[10px] font-medium px-2 py-0.5 rounded-full border ${tagColors[issue.tag] || tagColors.Question}">${escapeHtml(issue.tag)}</span>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-gray-400">
+              <span>${escapeHtml(issue.author)}</span>
+              <div class="flex items-center gap-1.5">
+                <button data-vote-issue="${issue.id}" class="px-2 py-0.5 rounded-full border ${issue.voted ? 'border-meet-blue text-meet-blue bg-blue-500/15' : 'border-meet-border hover:bg-meet-card text-gray-300'} transition">▲ ${issue.votes}</button>
+                <button data-toggle-issue="${issue.id}" class="px-2 py-0.5 rounded-full border border-meet-border hover:bg-meet-card ${issue.status === 'resolved' ? 'text-emerald-400' : 'text-gray-300'} transition">${issue.status === 'resolved' ? 'Reopen' : 'Resolve'}</button>
+              </div>
+            </div>
+          </div>
+        `).join('') : `<div class="text-center text-xs text-gray-500 py-8">No problems posted yet.</div>`;
+
+        document.querySelectorAll('[data-vote-issue]').forEach(b => {
+          b.addEventListener('click', () => {
+            const it = state.issues.find(x => x.id === b.dataset.voteIssue);
+            if (!it) return;
+            it.voted = !it.voted;
+            it.votes += it.voted ? 1 : -1;
+            renderIssuesList();
+            broadcast({ type: 'issues-sync', issues: state.issues });
+          });
+        });
+        document.querySelectorAll('[data-toggle-issue]').forEach(b => {
+          b.addEventListener('click', () => {
+            const it = state.issues.find(x => x.id === b.dataset.toggleIssue);
+            if (!it) return;
+            it.status = it.status === 'open' ? 'resolved' : 'open';
+            renderIssuesList();
+            broadcast({ type: 'issues-sync', issues: state.issues });
+            showToast(it.status === 'resolved' ? 'Marked problem as resolved' : 'Problem reopened');
+          });
+        });
+      }
+
+      function spawnReaction(emoji) {
+        const el = document.createElement('div');
+        el.className = 'reaction-float';
+        el.textContent = emoji;
+        el.style.left = `${18 + Math.random() * 64}%`;
+        $('reactions-layer').appendChild(el);
+        setTimeout(() => el.remove(), 2700);
+      }
+
+      // ---------- Live Captions ----------
+      function toggleCaptions() {
+        state.ccOn = !state.ccOn;
+        $('captions-overlay').classList.toggle('hidden', !state.ccOn);
+        if (state.ccOn) {
+          const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (SpeechRec) {
+            try {
+              const rec = new SpeechRec();
+              rec.continuous = true;
+              rec.interimResults = true;
+              rec.lang = 'en-US';
+              rec.onresult = (event) => {
+                const last = event.results[event.results.length - 1];
+                if (last && last[0]) {
+                  $('caption-speaker').textContent = state.displayName;
+                  $('caption-text').textContent = last[0].transcript;
+                }
+              };
+              rec.start();
+              state.speechRec = rec;
+              showToast('Live captions enabled');
+            } catch (e) {
+              $('caption-text').textContent = 'Speech recognition unavailable in this browser.';
+            }
+          } else {
+            $('caption-text').textContent = 'Speech recognition is best supported in Chrome/Edge.';
+          }
+        } else if (state.speechRec) {
+          try { state.speechRec.stop(); } catch (e) {}
+          state.speechRec = null;
+        }
+        renderMediaUI();
+      }
+
+      // ---------- WHITEBOARD ----------
+      const WB_COLORS = ['#ffffff', '#8ab4f8', '#34d399', '#fbbf24', '#f87171', '#c084fc', '#fb923c', '#0f172a'];
+      const wb = {
+        tool: 'pen',
+        color: '#8ab4f8',
+        size: 3,
+        bgClass: 'wb-bg-dark-grid',
+        drawing: false,
+        strokes: [],
+        redoStack: [],
+        currentStroke: null,
+        stickies: []
+      };
+      const wbCanvas = $('wb-canvas');
+      const wbCtx = wbCanvas.getContext('2d');
+
+      function initWhiteboardUI() {
+        $('wb-colors').innerHTML = WB_COLORS.map(c =>
+          `<button data-wb-color="${c}" class="w-5 h-5 rounded-full border-2 ${wb.color === c ? 'border-white scale-110' : 'border-transparent'} transition" style="background:${c}" title="${c}"></button>`
+        ).join('');
+        document.querySelectorAll('[data-wb-color]').forEach(b => {
+          b.addEventListener('click', () => { wb.color = b.dataset.wbColor; initWhiteboardUI(); });
+        });
+        updateWbToolUI();
+        renderStickies();
+      }
+
+      function updateWbToolUI() {
+        document.querySelectorAll('.wb-tool-btn').forEach(btn => {
+          const active = btn.dataset.wbTool === wb.tool;
+          btn.className = active
+            ? 'wb-tool-btn p-2 rounded-lg bg-meet-blue text-meet-bg transition'
+            : 'wb-tool-btn p-2 rounded-lg text-gray-300 hover:bg-meet-hover transition';
+        });
+        wbCanvas.style.cursor = wb.tool === 'text' ? 'text' : 'crosshair';
+      }
+
+      function resizeWhiteboardCanvas() {
+        const container = $('wb-container');
+        if (!container) return;
+        const rect = container.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        const dpr = window.devicePixelRatio || 1;
+        wbCanvas.width = Math.floor(rect.width * dpr);
+        wbCanvas.height = Math.floor(rect.height * dpr);
+        wbCanvas.style.width = `${rect.width}px`;
+        wbCanvas.style.height = `${rect.height}px`;
+        wbCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function getCanvasPoint(e) {
+        const rect = wbCanvas.getBoundingClientRect();
+        const cx = e.touches ? e.touches[0].clientX : e.clientX;
+        const cy = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: cx - rect.left, y: cy - rect.top };
+      }
+
+      function drawPathPoints(ctx, pts) {
+        if (!pts || !pts.length) return;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        if (pts.length === 1) ctx.lineTo(pts[0].x + 0.5, pts[0].y + 0.5);
+        ctx.stroke();
+      }
+
+      function drawSingleStroke(ctx, s) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = s.color;
+        ctx.fillStyle = s.color;
+        ctx.lineWidth = s.size;
+        if (s.type === 'eraser') {
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.lineWidth = s.size * 3.5;
+          drawPathPoints(ctx, s.points);
+        } else if (s.type === 'highlighter') {
+          ctx.globalAlpha = 0.35;
+          ctx.lineWidth = s.size * 3;
+          drawPathPoints(ctx, s.points);
+        } else if (s.type === 'pen') {
+          drawPathPoints(ctx, s.points);
+        } else if (s.type === 'line') {
+          ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke();
+        } else if (s.type === 'arrow') {
+          ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke();
+          const ang = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
+          const hl = Math.max(10, s.size * 3);
+          ctx.beginPath();
+          ctx.moveTo(s.x2, s.y2);
+          ctx.lineTo(s.x2 - hl * Math.cos(ang - Math.PI / 6), s.y2 - hl * Math.sin(ang - Math.PI / 6));
+          ctx.lineTo(s.x2 - hl * Math.cos(ang + Math.PI / 6), s.y2 - hl * Math.sin(ang + Math.PI / 6));
+          ctx.closePath();
+          ctx.fill();
+        } else if (s.type === 'rect') {
+          ctx.strokeRect(s.x1, s.y1, s.x2 - s.x1, s.y2 - s.y1);
+        } else if (s.type === 'circle') {
+          ctx.beginPath();
+          ctx.ellipse((s.x1 + s.x2) / 2, (s.y1 + s.y2) / 2, Math.abs(s.x2 - s.x1) / 2, Math.abs(s.y2 - s.y1) / 2, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (s.type === 'text') {
+          ctx.font = `600 ${Math.max(14, s.size * 4)}px Inter, sans-serif`;
+          ctx.fillText(s.text, s.x1, s.y1);
+        }
+        ctx.restore();
+      }
+
+      function redrawWhiteboard() {
+        const rect = wbCanvas.getBoundingClientRect();
+        wbCtx.clearRect(0, 0, rect.width, rect.height);
+        wb.strokes.forEach(s => drawSingleStroke(wbCtx, s));
+        if (wb.currentStroke) drawSingleStroke(wbCtx, wb.currentStroke);
+      }
+
+      wbCanvas.addEventListener('pointerdown', (e) => {
+        const pt = getCanvasPoint(e);
+        if (wb.tool === 'text') {
+          const input = $('wb-text-input');
+          input.style.left = `${Math.max(8, pt.x)}px`;
+          input.style.top = `${Math.max(8, pt.y - 14)}px`;
+          input.dataset.x = pt.x;
+          input.dataset.y = pt.y;
+          input.value = '';
+          input.classList.remove('hidden');
+          input.focus();
+          return;
+        }
+        wbCanvas.setPointerCapture(e.pointerId);
+        wb.drawing = true;
+        wb.redoStack = [];
+        wb.currentStroke = ['pen', 'highlighter', 'eraser'].includes(wb.tool)
+          ? { type: wb.tool, color: wb.color, size: wb.size, points: [pt] }
+          : { type: wb.tool, color: wb.color, size: wb.size, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+        redrawWhiteboard();
+      });
+
+      wbCanvas.addEventListener('pointermove', (e) => {
+        if (!wb.drawing || !wb.currentStroke) return;
+        const pt = getCanvasPoint(e);
+        if (['pen', 'highlighter', 'eraser'].includes(wb.tool)) wb.currentStroke.points.push(pt);
+        else { wb.currentStroke.x2 = pt.x; wb.currentStroke.y2 = pt.y; }
+        redrawWhiteboard();
+      });
+
+      const finishStroke = () => {
+        if (!wb.drawing) return;
+        wb.drawing = false;
+        if (wb.currentStroke) {
+          const done = wb.currentStroke;
+          wb.strokes.push(done);
+          wb.currentStroke = null;
+          redrawWhiteboard();
+          broadcast({ type: 'wb-stroke', stroke: done });
+        }
+      };
+      wbCanvas.addEventListener('pointerup', finishStroke);
+      wbCanvas.addEventListener('pointercancel', finishStroke);
+
+      $('wb-text-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const val = e.target.value.trim();
+          if (val) {
+            const st = { type: 'text', color: wb.color, size: wb.size, x1: Number(e.target.dataset.x) || 40, y1: Number(e.target.dataset.y) || 40, text: val };
+            wb.strokes.push(st);
+            wb.redoStack = [];
+            redrawWhiteboard();
+            broadcast({ type: 'wb-stroke', stroke: st });
+          }
+          e.target.classList.add('hidden');
+        } else if (e.key === 'Escape') {
+          e.target.classList.add('hidden');
+        }
+      });
+
+      let stickySyncTimer = null;
+      function scheduleStickySync() {
+        clearTimeout(stickySyncTimer);
+        stickySyncTimer = setTimeout(() => broadcast({ type: 'wb-stickies', stickies: wb.stickies }), 120);
+      }
+
+      function renderStickies() {
+        const layer = $('wb-stickies-layer');
+        layer.innerHTML = wb.stickies.map(st => `
+          <div data-sticky-id="${st.id}" class="pointer-events-auto absolute w-44 rounded-xl shadow-xl p-2.5 flex flex-col gap-1 ${st.color}" style="left:${st.x}px; top:${st.y}px;">
+            <div class="sticky-handle flex items-center justify-between cursor-move text-[10px] font-semibold opacity-70 select-none">
+              <span>⋮⋮ Note</span>
+              <button data-delete-sticky="${st.id}" class="hover:opacity-100 px-1 rounded" title="Remove note">✕</button>
+            </div>
+            <textarea data-edit-sticky="${st.id}" rows="3" class="w-full bg-transparent text-xs font-medium leading-snug resize-none focus:outline-none">${escapeHtml(st.text)}</textarea>
+          </div>
+        `).join('');
+
+        layer.querySelectorAll('[data-delete-sticky]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            wb.stickies = wb.stickies.filter(s => s.id !== btn.dataset.deleteSticky);
+            renderStickies();
+            broadcast({ type: 'wb-stickies', stickies: wb.stickies });
+          });
+        });
+        layer.querySelectorAll('[data-edit-sticky]').forEach(ta => {
+          ta.addEventListener('input', () => {
+            const st = wb.stickies.find(s => s.id === ta.dataset.editSticky);
+            if (st) { st.text = ta.value; scheduleStickySync(); }
+          });
+        });
+        layer.querySelectorAll('[data-sticky-id]').forEach(card => {
+          const handle = card.querySelector('.sticky-handle');
+          let dragging = false, offX = 0, offY = 0;
+          handle.addEventListener('pointerdown', (e) => {
+            if (e.target.dataset.deleteSticky) return;
+            dragging = true;
+            const cRect = card.getBoundingClientRect();
+            offX = e.clientX - cRect.left; offY = e.clientY - cRect.top;
+            handle.setPointerCapture(e.pointerId);
+          });
+          handle.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            const pr = layer.getBoundingClientRect();
+            const nx = Math.max(4, Math.min(pr.width - card.offsetWidth - 4, e.clientX - pr.left - offX));
+            const ny = Math.max(4, Math.min(pr.height - card.offsetHeight - 4, e.clientY - pr.top - offY));
+            card.style.left = `${nx}px`; card.style.top = `${ny}px`;
+            const st = wb.stickies.find(s => s.id === card.dataset.stickyId);
+            if (st) { st.x = nx; st.y = ny; scheduleStickySync(); }
+          });
+          handle.addEventListener('pointerup', () => { dragging = false; });
+        });
+      }
+
+      function exportWhiteboardPNG() {
+        const exp = document.createElement('canvas');
+        exp.width = wbCanvas.width; exp.height = wbCanvas.height;
+        const ctx = exp.getContext('2d');
+        ctx.fillStyle = wb.bgClass === 'wb-bg-light' ? '#f8fafc' : '#181a1f';
+        ctx.fillRect(0, 0, exp.width, exp.height);
+        ctx.drawImage(wbCanvas, 0, 0);
+        const link = document.createElement('a');
+        link.download = `devmeet-whiteboard-${state.roomCode}.png`;
+        link.href = exp.toDataURL('image/png');
+        link.click();
+        showToast('Whiteboard exported as PNG');
+      }
+
+      // ---------- CODE SHARE & SYNC ----------
+      let codeSyncTimer = null;
+      function scheduleCodeSync() {
+        clearTimeout(codeSyncTimer);
+        codeSyncTimer = setTimeout(() => {
+          broadcast({
+            type: 'code-update',
+            code: $('code-textarea').value,
+            lang: $('code-lang-select').value,
+            filename: $('code-filename').textContent,
+            author: state.displayName,
+          });
+        }, 180);
+      }
+
+      function loadCodePreset(key, shouldBroadcast = false) {
+        const preset = CODE_PRESETS[key];
+        if (!preset) return;
+        $('code-filename').textContent = preset.filename;
+        $('code-lang-select').value = preset.lang;
+        $('code-textarea').value = preset.code;
+        updateLineNumbers();
+        if (shouldBroadcast) scheduleCodeSync();
+      }
+
+      function updateLineNumbers() {
+        const lines = ($('code-textarea').value || '').split('\n').length;
+        const commentedLines = new Set(state.codeComments.map(c => Number(c.line)));
+        $('code-line-numbers').innerHTML = Array.from({ length: lines }, (_, i) => {
+          const n = i + 1;
+          const marked = commentedLines.has(n);
+          return `<button type="button" data-linenum="${n}" class="leading-[1.65] text-right pr-1 hover:text-meet-blue transition ${marked ? 'text-amber-300 font-semibold' : 'text-gray-500'}" title="Comment on line ${n}">${n}${marked ? '•' : ''}</button>`;
+        }).join('');
+        $('code-line-numbers').querySelectorAll('[data-linenum]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            $('code-comment-line').value = btn.dataset.linenum;
+            $('code-comment-input').focus();
+          });
+        });
+      }
+
+      function renderCodeComments() {
+        $('code-comment-count').textContent = state.codeComments.length;
+        $('code-comments-list').innerHTML = state.codeComments.length ? state.codeComments.map(c => `
+          <div class="p-2 rounded-xl bg-meet-bg border border-meet-border/50 space-y-1">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="font-semibold text-white">${escapeHtml(c.author)}</span>
+              <span class="font-mono px-1.5 py-0.5 rounded bg-blue-500/15 text-meet-blue">L${escapeHtml(c.line)}</span>
+            </div>
+            <p class="text-gray-300 leading-snug">${escapeHtml(c.text)}</p>
+          </div>
+        `).join('') : `<div class="text-center text-gray-500 py-4">Click a line # to add a review comment.</div>`;
+        updateLineNumbers();
+      }
+
+      function runJsCode() {
+        const lang = $('code-lang-select').value;
+        const out = $('code-console-output');
+        if (lang !== 'javascript' && lang !== 'typescript') {
+          out.innerHTML = `<div class="text-amber-300">Live browser execution supports JavaScript. Share ${escapeHtml(lang)} snippets directly in Team Chat.</div>`;
+          return;
+        }
+        const logs = [];
+        const safeConsole = {
+          log: (...args) => logs.push({ type: 'log', text: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ') }),
+          warn: (...args) => logs.push({ type: 'warn', text: args.map(String).join(' ') }),
+          error: (...args) => logs.push({ type: 'error', text: args.map(String).join(' ') }),
+        };
+        const renderLogs = () => {
+          out.innerHTML = logs.length
+            ? logs.map(l => `<div class="${l.type === 'error' ? 'text-red-400' : l.type === 'warn' ? 'text-amber-300' : 'text-emerald-200'} whitespace-pre-wrap">&gt; ${escapeHtml(l.text)}</div>`).join('')
+            : '<div class="text-gray-500">Executed successfully (no console output).</div>';
+        };
+        try {
+          const fn = new Function('console', $('code-textarea').value);
+          fn(safeConsole);
+          renderLogs();
+          setTimeout(renderLogs, 120);
+          setTimeout(renderLogs, 350);
+          showToast('JavaScript executed');
+        } catch (err) {
+          logs.push({ type: 'error', text: err.message });
+          renderLogs();
+        }
+      }
+
+      // ---------- JOIN / LEAVE LIFECYCLE ----------
+      async function joinMeeting() {
+        const name = $('display-name-input').value.trim() || 'Developer';
+        const code = sanitizeRoomCode($('room-code-input').value);
+        state.displayName = name;
+        state.roomCode = code;
+        state.inCall = true;
+        state.callStartMs = Date.now();
+        state.callDurationSec = 0;
+
+        try { localStorage.setItem('devmeet_display_name', name); } catch (e) {}
+
+        const localParticipant = {
+          id: 'local',
+          name,
+          role: state.connMode === 'live' ? 'You (Live)' : 'Tech Lead (You)',
+          initials: getInitials(name),
+          color: 'from-blue-500 to-indigo-600',
+          isLocal: true,
+          micOn: state.micOn,
+          camOn: state.camOn,
+          handRaised: state.handRaised,
+          speaking: false,
+        };
+
+        if (state.connMode === 'demo') {
+          state.participants = [localParticipant, ...DEMO_PEERS.map(p => ({ ...p }))];
+          state.messages = [
+            { id: 'm1', sender: 'Priya Nair', time: nowTimeShort(), text: 'Demo mode active — try switching to Whiteboard or Code Share!' },
+          ];
+          state.issues = [
+            { id: 'i1', title: 'Cache stampede on /users/:id during peak traffic', tag: 'Performance', status: 'open', author: 'Priya Nair', votes: 3, voted: false },
+            { id: 'i2', title: 'Retry backoff causes duplicate webhook events', tag: 'Bug', status: 'open', author: 'Maya Chen', votes: 2, voted: false },
+          ];
+          state.codeComments = [
+            { id: 'c1', line: 5, author: 'Priya Nair', text: 'Store the in-flight Promise here instead of the resolved value.' },
+          ];
+          wb.stickies = [
+            { id: 's1', x: 36, y: 36, text: 'Problem:\n3 simultaneous calls\nhit DB before cache sets.', color: 'bg-amber-200 text-slate-900' },
+          ];
+          setNetStatus('Solo Demo Mode', 'blue');
+        } else {
+          state.participants = [localParticipant];
+          state.messages = [];
+          state.issues = [];
+          state.codeComments = [];
+          wb.stickies = [];
+          // Try getting camera/mic automatically if user hasn't connected yet
+          if (!state.localStream) {
+            await requestRealAV(true);
+          }
+          startPeerSession(code);
+        }
+
+        $('top-room-code').textContent = code;
+        $('bottom-room-code').textContent = code;
+        $('info-room-code').textContent = code;
+        $('lobby-view').classList.add('hidden');
+        $('left-view').classList.add('hidden');
+        $('meeting-view').classList.remove('hidden');
+
+        if (callTimerInterval) clearInterval(callTimerInterval);
+        callTimerInterval = setInterval(() => {
+          state.callDurationSec = Math.floor((Date.now() - state.callStartMs) / 1000);
+          $('call-timer-text').textContent = formatDuration(state.callDurationSec);
+        }, 1000);
+
+        if (simSpeakerInterval) clearInterval(simSpeakerInterval);
+        if (state.connMode === 'demo') {
+          simSpeakerInterval = setInterval(() => {
+            const peers = state.participants.filter(p => !p.isLocal && p.micOn);
+            state.participants.filter(p => !p.isLocal).forEach(p => p.speaking = false);
+            if (peers.length && Math.random() > 0.25) peers[Math.floor(Math.random() * peers.length)].speaking = true;
+            if (state.stage === 'grid') renderVideoGrid(); else renderPipStrip();
+          }, 3800);
+        }
+
+        renderChatMessages();
+        renderIssuesList();
+        renderCodeComments();
+        renderStickies();
+        setStage(state.startMode);
+        renderPeopleList();
+        renderMediaUI();
+      }
+
+      function leaveMeeting() {
+        stopScreenShare();
+        destroyPeer();
+        if (callTimerInterval) clearInterval(callTimerInterval);
+        if (simSpeakerInterval) clearInterval(simSpeakerInterval);
+        if (simCaptionInterval) clearInterval(simCaptionInterval);
+        if (state.speechRec) { try { state.speechRec.stop(); } catch (e) {} state.speechRec = null; }
+        state.inCall = false;
+        state.ccOn = false;
+        $('captions-overlay').classList.add('hidden');
+        $('left-room-code').textContent = state.roomCode;
+        $('summary-duration').textContent = formatDuration(state.callDurationSec);
+        $('summary-messages').textContent = state.messages.length;
+        $('summary-issues').textContent = state.issues.filter(i => i.status === 'open').length;
+        $('meeting-view').classList.add('hidden');
+        $('left-view').classList.remove('hidden');
+        refreshIcons();
+      }
+
+      // ---------- EVENT LISTENERS ----------
+      $('display-name-input').addEventListener('input', (e) => {
+        const v = e.target.value.trim() || 'You';
+        $('lobby-badge-name').textContent = v;
+        $('lobby-initials').textContent = getInitials(v);
+      });
+      $('gen-code-btn').addEventListener('click', () => {
+        const c = generateRoomCode();
+        $('room-code-input').value = c;
+        showToast(`Generated room: ${c}`);
+      });
+      $('copy-lobby-link-btn').addEventListener('click', () => copyText(getShareableLink($('room-code-input').value), 'Invite link copied!'));
+      $('lobby-mic-btn').addEventListener('click', () => { state.micOn = !state.micOn; renderMediaUI(); });
+      $('lobby-cam-btn').addEventListener('click', () => { state.camOn = !state.camOn; renderMediaUI(); });
+      $('lobby-enable-av-btn').addEventListener('click', () => requestRealAV(false));
+      $('lobby-help-btn').addEventListener('click', () => $('shortcuts-modal').classList.remove('hidden'));
+
+      document.querySelectorAll('.conn-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.connMode = btn.dataset.connMode;
+          document.querySelectorAll('.conn-mode-btn').forEach(b => {
+            const active = b.dataset.connMode === state.connMode;
+            b.className = active
+              ? (state.connMode === 'live'
+                ? 'conn-mode-btn px-3 py-2 rounded-xl border border-emerald-500/60 bg-emerald-500/15 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition'
+                : 'conn-mode-btn px-3 py-2 rounded-xl border border-meet-blue bg-blue-500/15 text-meet-blue text-xs font-semibold flex items-center justify-center gap-1.5 transition')
+              : 'conn-mode-btn px-3 py-2 rounded-xl border border-meet-border bg-meet-bg text-gray-300 hover:bg-meet-card text-xs font-medium flex items-center justify-center gap-1.5 transition';
+          });
+          $('join-meeting-btn').innerHTML = state.connMode === 'live'
+            ? `<i data-lucide="video" class="w-4 h-4"></i> Join Live Meeting`
+            : `<i data-lucide="play" class="w-4 h-4"></i> Start Solo Demo`;
+          $('lobby-mode-desc').textContent = state.connMode === 'live'
+            ? 'First person to join a code becomes the room host. Friends who open the same room link connect live via PeerJS WebRTC.'
+            : 'Solo Demo adds simulated teammates so you can explore the layout and tools alone.';
+          refreshIcons();
+        });
+      });
+
+      document.querySelectorAll('.start-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.startMode = btn.dataset.startMode;
+          document.querySelectorAll('.start-mode-btn').forEach(b => {
+            const active = b.dataset.startMode === state.startMode;
+            b.className = active
+              ? 'start-mode-btn px-2.5 py-2 rounded-xl border border-meet-blue bg-blue-500/15 text-meet-blue text-xs font-medium flex items-center justify-center gap-1.5 transition'
+              : 'start-mode-btn px-2.5 py-2 rounded-xl border border-meet-border bg-meet-bg text-gray-300 hover:bg-meet-card text-xs font-medium flex items-center justify-center gap-1.5 transition';
+          });
+        });
+      });
+
+      $('join-meeting-btn').addEventListener('click', joinMeeting);
+      $('top-room-copy-btn').addEventListener('click', () => copyText(getShareableLink(state.roomCode), 'Invite link copied!'));
+      document.querySelectorAll('.stage-pill').forEach(p => p.addEventListener('click', () => setStage(p.dataset.stage)));
+      $('toggle-layout-btn').addEventListener('click', () => {
+        state.layout = state.layout === 'grid' ? 'spotlight' : 'grid';
+        $('layout-label').textContent = state.layout === 'grid' ? 'Grid' : 'Spotlight';
+        renderVideoGrid();
+        refreshIcons();
+      });
+      $('shortcuts-btn').addEventListener('click', () => $('shortcuts-modal').classList.remove('hidden'));
+      $('close-shortcuts-btn').addEventListener('click', () => $('shortcuts-modal').classList.add('hidden'));
+      $('stop-share-banner-btn').addEventListener('click', stopScreenShare);
+
+      $('ctrl-mic-btn').addEventListener('click', () => { state.micOn = !state.micOn; renderMediaUI(); });
+      $('ctrl-cam-btn').addEventListener('click', () => { state.camOn = !state.camOn; renderMediaUI(); });
+      $('ctrl-cc-btn').addEventListener('click', toggleCaptions);
+      $('ctrl-share-btn').addEventListener('click', toggleScreenShare);
+      $('ctrl-hand-btn').addEventListener('click', () => {
+        state.handRaised = !state.handRaised;
+        showToast(state.handRaised ? 'You raised your hand' : 'Hand lowered');
+        renderMediaUI();
+      });
+      $('ctrl-wb-btn').addEventListener('click', () => setStage(state.stage === 'whiteboard' ? 'grid' : 'whiteboard'));
+      $('ctrl-code-btn').addEventListener('click', () => setStage(state.stage === 'code' ? 'grid' : 'code'));
+      $('ctrl-leave-btn').addEventListener('click', leaveMeeting);
+
+      $('ctrl-react-btn').addEventListener('click', (e) => { e.stopPropagation(); $('reactions-popup').classList.toggle('hidden'); });
+      document.querySelectorAll('.emoji-btn').forEach(b => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          spawnReaction(b.dataset.emoji);
+          broadcast({ type: 'reaction', emoji: b.dataset.emoji });
+        });
+      });
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#reactions-popup') && !e.target.closest('#ctrl-react-btn')) $('reactions-popup').classList.add('hidden');
+      });
+
+      document.querySelectorAll('.drawer-btn').forEach(btn => btn.addEventListener('click', () => toggleDrawer(btn.dataset.drawer)));
+      $('close-drawer-btn').addEventListener('click', () => toggleDrawer(null));
+      $('invite-copy-btn').addEventListener('click', () => copyText(getShareableLink(state.roomCode), 'Shareable invite link copied!'));
+      $('info-copy-btn').addEventListener('click', () => copyText(getShareableLink(state.roomCode), 'Shareable invite link copied!'));
+      $('info-retry-av-btn').addEventListener('click', () => requestRealAV(false));
+      $('people-search-input').addEventListener('input', renderPeopleList);
+
+      $('chat-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = $('chat-input').value.trim();
+        if (!text) return;
+        sendChatMessage(text);
+        $('chat-input').value = '';
+      });
+      $('chat-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chat-form').requestSubmit(); }
+      });
+
+      document.querySelectorAll('.issue-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.issueFilter = btn.dataset.issueFilter;
+          document.querySelectorAll('.issue-filter-btn').forEach(b => {
+            const active = b.dataset.issueFilter === state.issueFilter;
+            b.className = active
+              ? 'issue-filter-btn px-2.5 py-1 rounded-full bg-blue-500/20 text-meet-blue font-medium'
+              : 'issue-filter-btn px-2.5 py-1 rounded-full text-gray-400 hover:bg-meet-card';
+          });
+          renderIssuesList();
+        });
+      });
+      $('issue-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = $('issue-title-input').value.trim();
+        if (!title) return;
+        state.issues.unshift({ id: 'i-' + Date.now(), title, tag: $('issue-tag-select').value, status: 'open', author: state.displayName, votes: 1, voted: true });
+        $('issue-title-input').value = '';
+        renderIssuesList();
+        broadcast({ type: 'issues-sync', issues: state.issues });
+        showToast('Problem posted');
+      });
+
+      // Whiteboard toolbar
+      document.querySelectorAll('.wb-tool-btn').forEach(btn => btn.addEventListener('click', () => { wb.tool = btn.dataset.wbTool; updateWbToolUI(); }));
+      $('wb-stroke-size').addEventListener('input', (e) => { wb.size = Number(e.target.value); $('wb-stroke-label').textContent = `${wb.size}px`; });
+      $('wb-bg-select').addEventListener('change', (e) => {
+        const container = $('wb-container');
+        container.classList.remove(wb.bgClass);
+        wb.bgClass = e.target.value;
+        container.classList.add(wb.bgClass);
+        broadcast({ type: 'wb-bg', bgClass: wb.bgClass });
+      });
+      $('wb-undo-btn').addEventListener('click', () => {
+        if (!wb.strokes.length) return;
+        wb.redoStack.push(wb.strokes.pop());
+        redrawWhiteboard();
+        broadcast({ type: 'wb-full', strokes: wb.strokes });
+      });
+      $('wb-redo-btn').addEventListener('click', () => {
+        if (!wb.redoStack.length) return;
+        wb.strokes.push(wb.redoStack.pop());
+        redrawWhiteboard();
+        broadcast({ type: 'wb-full', strokes: wb.strokes });
+      });
+      $('wb-clear-btn').addEventListener('click', () => {
+        wb.redoStack = [...wb.strokes];
+        wb.strokes = [];
+        redrawWhiteboard();
+        broadcast({ type: 'wb-full', strokes: wb.strokes });
+        showToast('Whiteboard cleared');
+      });
+      $('wb-export-btn').addEventListener('click', exportWhiteboardPNG);
+      $('wb-add-sticky-btn').addEventListener('click', () => {
+        const palette = ['bg-amber-200 text-slate-900', 'bg-emerald-200 text-slate-900', 'bg-sky-200 text-slate-900', 'bg-rose-200 text-slate-900'];
+        wb.stickies.push({ id: 's-' + Date.now(), x: 40 + (wb.stickies.length * 24) % 160, y: 80 + (wb.stickies.length * 20) % 120, text: 'New idea / note…', color: palette[wb.stickies.length % palette.length] });
+        renderStickies();
+        broadcast({ type: 'wb-stickies', stickies: wb.stickies });
+      });
+
+      // Code editor controls
+      $('code-preset-select').addEventListener('change', (e) => loadCodePreset(e.target.value, true));
+      $('code-lang-select').addEventListener('change', scheduleCodeSync);
+      $('code-textarea').addEventListener('input', () => { updateLineNumbers(); scheduleCodeSync(); });
+      $('code-textarea').addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const ta = e.target;
+          const start = ta.selectionStart, end = ta.selectionEnd;
+          ta.value = ta.value.substring(0, start) + '  ' + ta.value.substring(end);
+          ta.selectionStart = ta.selectionEnd = start + 2;
+          scheduleCodeSync();
+        }
+      });
+      $('code-run-btn').addEventListener('click', runJsCode);
+      $('code-copy-btn').addEventListener('click', () => copyText($('code-textarea').value, 'Code copied'));
+      $('code-clear-btn').addEventListener('click', () => { $('code-textarea').value = ''; updateLineNumbers(); scheduleCodeSync(); });
+      $('clear-console-btn').addEventListener('click', () => { $('code-console-output').innerHTML = '<div class="text-gray-500">Console cleared.</div>'; });
+      $('code-share-chat-btn').addEventListener('click', () => {
+        const snippet = $('code-textarea').value.trim();
+        if (!snippet) return;
+        sendChatMessage(`Shared snippet (\`${$('code-filename').textContent}\`):\n\`\`\`\n${snippet.slice(0, 600)}\n\`\`\``);
+        if (state.activeDrawer !== 'chat') toggleDrawer('chat');
+      });
+      $('code-comment-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = $('code-comment-input').value.trim();
+        const line = Math.max(1, Number($('code-comment-line').value) || 1);
+        if (!text) return;
+        state.codeComments.push({ id: 'c-' + Date.now(), line, author: state.displayName, text });
+        $('code-comment-input').value = '';
+        renderCodeComments();
+        broadcast({ type: 'code-comments', codeComments: state.codeComments });
+        showToast(`Added comment on line ${line}`);
+      });
+
+      $('rejoin-btn').addEventListener('click', joinMeeting);
+      $('return-home-btn').addEventListener('click', () => { $('left-view').classList.add('hidden'); $('lobby-view').classList.remove('hidden'); renderMediaUI(); });
+
+      document.addEventListener('keydown', (e) => {
+        const tag = (e.target.tagName || '').toLowerCase();
+        const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+        if (e.key === 'Escape') { $('shortcuts-modal').classList.add('hidden'); $('reactions-popup').classList.add('hidden'); return; }
+        if (typing || !state.inCall) return;
+        const k = e.key.toLowerCase();
+        if (k === 'm') { state.micOn = !state.micOn; renderMediaUI(); }
+        else if (k === 'v') { state.camOn = !state.camOn; renderMediaUI(); }
+        else if (k === 'h') { $('ctrl-hand-btn').click(); }
+        else if (k === 'w') { setStage(state.stage === 'whiteboard' ? 'grid' : 'whiteboard'); }
+        else if (k === 'c') { setStage(state.stage === 'code' ? 'grid' : 'code'); }
+      });
+
+      window.addEventListener('resize', () => {
+        if (state.stage === 'whiteboard') { resizeWhiteboardCanvas(); redrawWhiteboard(); }
+      });
+      window.addEventListener('beforeunload', destroyPeer);
+
+      initWhiteboardUI();
+      loadCodePreset('asyncCache', false);
+      renderMediaUI();
+      refreshIcons();
+    })();
+  </script>
+</body>
+</html>
