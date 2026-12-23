@@ -1478,17 +1478,20 @@ LIMIT 25;`
           audioAnalyser.fftSize = 256;
           source.connect(audioAnalyser);
           const data = new Uint8Array(audioAnalyser.frequencyBinCount);
-          if (audioMonitorRaf) cancelAnimationFrame(audioMonitorRaf);
-          const loop = () => {
-            if (!state.micOn || !audioAnalyser) setLocalSpeaking(false);
-            else {
-              audioAnalyser.getByteFrequencyData(data);
-              const avg = data.reduce((a, b) => a + b, 0) / data.length;
-              setLocalSpeaking(avg > 20);
+          if (audioMonitorRaf) clearInterval(audioMonitorRaf);
+          let lastLoudMs = 0;
+          audioMonitorRaf = setInterval(() => {
+            if (!state.micOn || !audioAnalyser) { setLocalSpeaking(false); return; }
+            audioAnalyser.getByteFrequencyData(data);
+            const avg = data.reduce((a, b) => a + b, 0) / data.length;
+            const now = Date.now();
+            if (avg > 22) {
+              lastLoudMs = now;
+              setLocalSpeaking(true);
+            } else if (now - lastLoudMs > 450) {
+              setLocalSpeaking(false);
             }
-            audioMonitorRaf = requestAnimationFrame(loop);
-          };
-          loop();
+          }, 120);
         } catch (e) {}
       }
 
@@ -1497,7 +1500,7 @@ LIMIT 25;`
         if (!me || me.speaking === isSpeaking) return;
         me.speaking = isSpeaking;
         $('lobby-mic-eq')?.classList.toggle('eq-active', isSpeaking);
-        document.querySelector('[data-tile-id="local"]')?.classList.toggle('speaking-ring', isSpeaking && state.micOn);
+        patchTilePresence(me);
         broadcast({ type: 'presence', micOn: state.micOn, camOn: state.camOn, handRaised: state.handRaised, speaking: isSpeaking });
       }
 
@@ -2432,9 +2435,9 @@ LIMIT 25;`
             if (typeof msg.camOn === 'boolean') p.camOn = msg.camOn;
             if (typeof msg.handRaised === 'boolean') p.handRaised = msg.handRaised;
             if (typeof msg.speaking === 'boolean') p.speaking = msg.speaking;
-            renderVideoGrid();
-            renderPipStrip();
-            renderPeopleList();
+            // Patch in place so live WebRTC <video> elements are NEVER destroyed/recreated
+            patchTilePresence(p);
+            if (state.activeDrawer === 'people') renderPeopleList();
             break;
           }
           case 'chat': if (typeof msg.text === 'string' && msg.text.length <= 4000) addChatMessageLocal(String(msg.sender || 'Peer').slice(0, 40), msg.text, String(msg.time || nowTimeShort()).slice(0, 16), String(msg.id || '').slice(0, 64), msg.fileRef); break;
@@ -2606,9 +2609,9 @@ LIMIT 25;`
 
         if (state.inCall) {
           broadcast({ type: 'presence', micOn: state.micOn, camOn: state.camOn, handRaised: state.handRaised });
-          renderVideoGrid();
-          renderPipStrip();
-          renderPeopleList();
+          const me = state.participants.find(p => p.isLocal);
+          if (me) patchTilePresence(me);
+          if (state.activeDrawer === 'people') renderPeopleList();
         }
         refreshIcons();
       }
@@ -2616,40 +2619,81 @@ LIMIT 25;`
       function buildTileHTML(p, compact = false) {
         const isPinned = state.pinnedId === p.id;
         const canRemove = !p.isLocal && (state.isHost || state.connMode === 'demo');
-        const ringClass = p.speaking && p.micOn ? 'speaking-ring' : 'border border-meet-border/70';
+        const speakingNow = !!(p.speaking && p.micOn);
+        const ringClass = speakingNow ? 'speaking-ring' : 'border border-meet-border/70';
         const avatarSize = compact ? 'w-10 h-10 text-sm' : 'w-20 h-20 sm:w-24 sm:h-24 text-2xl sm:text-3xl';
-        const showVideo = (p.isLocal && state.localStream && p.camOn) || (!p.isLocal && state.remoteStreams.has(p.id));
+        const hasStream = p.isLocal ? !!state.localStream : state.remoteStreams.has(p.id);
+        const showVideo = hasStream && (p.isLocal ? !!p.camOn : p.camOn !== false);
+        const pid = escapeHtml(p.id);
 
         return `
-          <div data-tile-id="${escapeHtml(p.id)}" class="relative w-full h-full rounded-2xl bg-meet-surface overflow-hidden flex items-center justify-center ${ringClass} group transition-shadow">
-            ${showVideo
-              ? `<video data-peer-video="${escapeHtml(p.id)}" autoplay ${p.isLocal ? 'muted' : ''} playsinline class="w-full h-full object-cover ${p.isLocal ? 'mirror-video' : ''}"></video>`
-              : `<div class="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-[#20232a] to-[#15171c]">
-                   <div class="${avatarSize} rounded-full bg-gradient-to-br ${p.color} flex items-center justify-center font-bold text-white shadow-xl">${escapeHtml(p.initials)}</div>
-                   ${!compact ? `<span class="mt-2.5 text-xs text-gray-400">${p.camOn ? escapeHtml(p.role) : 'Camera off'}</span>` : ''}
-                 </div>`
+          <div data-tile-id="${pid}" class="relative w-full h-full rounded-2xl bg-meet-surface overflow-hidden flex items-center justify-center ${ringClass} group transition-shadow">
+            ${hasStream
+              ? `<video data-peer-video="${pid}" autoplay ${p.isLocal ? 'muted' : ''} playsinline class="w-full h-full object-cover ${p.isLocal ? 'mirror-video' : ''} ${showVideo ? '' : 'opacity-0'}"></video>`
+              : ''
             }
-            ${p.handRaised ? `<div class="absolute top-2.5 left-2.5 px-2 py-1 rounded-full bg-amber-400 text-black text-[11px] font-semibold flex items-center gap-1 shadow-lg"><span>✋</span>${!compact ? 'Hand raised' : ''}</div>` : ''}
-            ${p.isHost && !compact ? `<div class="absolute top-2.5 left-2.5 ${p.handRaised ? 'translate-y-7' : ''} px-2 py-0.5 rounded-full bg-blue-500/25 border border-blue-400/40 text-[10px] font-semibold text-meet-blue">Leader</div>` : ''}
+            <div data-camoff-overlay="${pid}" class="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-[#20232a] to-[#15171c] ${showVideo ? 'hidden' : ''}">
+              <div class="${avatarSize} rounded-full bg-gradient-to-br ${p.color} flex items-center justify-center font-bold text-white shadow-xl">${escapeHtml(p.initials)}</div>
+              ${!compact ? `<span class="mt-2.5 text-xs text-gray-400" data-camoff-label="${pid}">${p.camOn ? escapeHtml(p.role) : 'Camera off'}</span>` : ''}
+            </div>
+            <div data-hand-badge="${pid}" class="${p.handRaised ? '' : 'hidden'} absolute top-2.5 left-2.5 px-2 py-1 rounded-full bg-amber-400 text-black text-[11px] font-semibold flex items-center gap-1 shadow-lg"><span>✋</span>${!compact ? 'Hand raised' : ''}</div>
+            ${p.isHost && !compact ? `<div data-host-badge="${pid}" class="absolute top-2.5 left-2.5 ${p.handRaised ? 'translate-y-7' : ''} px-2 py-0.5 rounded-full bg-blue-500/25 border border-blue-400/40 text-[10px] font-semibold text-meet-blue">Leader</div>` : ''}
             ${!compact ? `
               <div class="absolute top-2.5 right-2.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
-                <button data-pin-id="${escapeHtml(p.id)}" class="p-1.5 rounded-full bg-black/60 hover:bg-black/85 text-white" title="${isPinned ? 'Unpin' : 'Pin'}">
+                <button data-pin-id="${pid}" class="p-1.5 rounded-full bg-black/60 hover:bg-black/85 text-white" title="${isPinned ? 'Unpin' : 'Pin'}">
                   <i data-lucide="${isPinned ? 'pin-off' : 'pin'}" class="w-3.5 h-3.5"></i>
                 </button>
                 ${canRemove ? `
-                  <button data-kick-id="${escapeHtml(p.id)}" class="p-1.5 rounded-full bg-red-600/85 hover:bg-red-500 text-white" title="Remove from meeting">
+                  <button data-kick-id="${pid}" class="p-1.5 rounded-full bg-red-600/85 hover:bg-red-500 text-white" title="Remove from meeting">
                     <i data-lucide="user-x" class="w-3.5 h-3.5"></i>
                   </button>` : ''}
               </div>` : ''}
             <div class="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-2 pointer-events-none">
               <div class="px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-sm text-[11px] sm:text-xs font-medium text-white truncate flex items-center gap-1.5">
-                ${p.micOn ? `<i data-lucide="mic" class="w-3 h-3 text-emerald-400 shrink-0"></i>` : `<i data-lucide="mic-off" class="w-3 h-3 text-red-400 shrink-0"></i>`}
+                <span data-mic-badge="${pid}" class="inline-flex items-center shrink-0">${p.micOn ? `<span class="w-2 h-2 rounded-full bg-emerald-400"></span>` : `<span class="w-2 h-2 rounded-full bg-red-500"></span>`}</span>
                 <span class="truncate">${escapeHtml(p.name)}${p.isLocal ? ' (You)' : ''}</span>
               </div>
-              ${p.speaking && p.micOn && !compact ? `<span class="px-2 py-1 rounded-lg bg-black/60 eq-active flex items-end gap-[2px] h-6"><span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span></span>` : ''}
+              ${!compact ? `<span data-eq-badge="${pid}" class="${speakingNow ? '' : 'hidden'} px-2 py-1 rounded-lg bg-black/60 eq-active flex items-end gap-[2px] h-6"><span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span></span>` : ''}
             </div>
           </div>
         `;
+      }
+
+      // Smooth in-place UI updates so WebRTC <video> elements stay mounted without flickering or freezing
+      function patchTilePresence(p) {
+        if (!p) return;
+        const pid = CSS.escape ? CSS.escape(p.id) : p.id;
+        const speakingNow = !!(p.speaking && p.micOn);
+        document.querySelectorAll(`[data-tile-id="${pid}"]`).forEach(tile => {
+          tile.classList.toggle('speaking-ring', speakingNow);
+          tile.classList.toggle('border', !speakingNow);
+          tile.classList.toggle('border-meet-border/70', !speakingNow);
+        });
+        const hasStream = p.isLocal ? !!state.localStream : state.remoteStreams.has(p.id);
+        const showVideo = hasStream && (p.isLocal ? !!p.camOn : p.camOn !== false);
+        document.querySelectorAll(`video[data-peer-video="${pid}"]`).forEach(v => {
+          v.classList.toggle('opacity-0', !showVideo);
+        });
+        document.querySelectorAll(`[data-camoff-overlay="${pid}"]`).forEach(el => {
+          el.classList.toggle('hidden', showVideo);
+        });
+        document.querySelectorAll(`[data-camoff-label="${pid}"]`).forEach(el => {
+          el.textContent = p.camOn ? p.role : 'Camera off';
+        });
+        document.querySelectorAll(`[data-hand-badge="${pid}"]`).forEach(el => {
+          el.classList.toggle('hidden', !p.handRaised);
+        });
+        document.querySelectorAll(`[data-host-badge="${pid}"]`).forEach(el => {
+          el.classList.toggle('translate-y-7', !!p.handRaised);
+        });
+        document.querySelectorAll(`[data-mic-badge="${pid}"]`).forEach(el => {
+          el.innerHTML = p.micOn
+            ? `<span class="w-2 h-2 rounded-full bg-emerald-400"></span>`
+            : `<span class="w-2 h-2 rounded-full bg-red-500"></span>`;
+        });
+        document.querySelectorAll(`[data-eq-badge="${pid}"]`).forEach(el => {
+          el.classList.toggle('hidden', !speakingNow);
+        });
       }
 
       function attachAllVideoStreams() {
@@ -3251,9 +3295,12 @@ LIMIT 25;`
         if (state.connMode === 'demo') {
           simSpeakerInterval = setInterval(() => {
             const peers = state.participants.filter(p => !p.isLocal && p.micOn);
-            state.participants.filter(p => !p.isLocal).forEach(p => p.speaking = false);
-            if (peers.length && Math.random() > 0.25) peers[Math.floor(Math.random() * peers.length)].speaking = true;
-            if (state.stage === 'grid') renderVideoGrid(); else renderPipStrip();
+            state.participants.filter(p => !p.isLocal).forEach(p => { p.speaking = false; patchTilePresence(p); });
+            if (peers.length && Math.random() > 0.25) {
+              const sp = peers[Math.floor(Math.random() * peers.length)];
+              sp.speaking = true;
+              patchTilePresence(sp);
+            }
           }, 3800);
         }
 
